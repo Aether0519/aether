@@ -1,0 +1,26 @@
+# Aether 主配置
+
+app:
+  name: "Aether・以太全域主脑中枢"
+  version: "0.1.0"
+
+llm:
+  provider: "mimo"
+  model: "MiMo-V2.5"
+  max_tokens: 4096
+  temperature: 0.7
+  max_context_window: 1000000  # 1M tokens
+
+knowledge:
+  chunk_size: 1000
+  chunk_overlap: 200
+  top_k: 5
+
+scheduler:
+  timezone: "Asia/Shanghai"
+  max_concurrent_tasks: 5
+
+logging:
+  level: "INFO"
+  rotation: "10 MB"
+  retention: "30 days"

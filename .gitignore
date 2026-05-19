@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment
+.env
+
+# Data (runtime, not tracked)
+data/db/
+data/vectors/
+data/documents/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

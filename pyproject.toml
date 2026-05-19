@@ -1,0 +1,51 @@
+[project]
+name = "aether"
+version = "0.1.0"
+description = "Aether・以太全域主脑中枢 — 个人全域主脑式 AI 智能生态系统"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=0.2.0",
+    "typer>=0.12.0",
+    "pydantic>=2.0",
+    "pydantic-settings>=2.0",
+    "loguru>=0.7.0",
+    "pyyaml>=6.0",
+    "httpx>=0.27.0",
+    "apscheduler>=3.10.0",
+    "tiktoken>=0.7.0",
+    "rich>=13.0",
+    "python-dotenv>=1.0.0",
+    "sqlite-utils>=3.36",
+    "beautifulsoup4>=4.12.0",
+    "feedparser>=6.0",
+    "pypdf2>=3.0",
+]
+
+[project.optional-dependencies]
+knowledge = [
+    "chromadb>=0.5.0",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5.0",
+]
+
+[project.scripts]
+aether = "aether.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
