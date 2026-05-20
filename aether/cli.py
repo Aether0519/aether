@@ -293,6 +293,71 @@ def kb_delete(
         raise typer.Exit(1)
 
 
+@kb_app.command("scan")
+def kb_scan(
+    folder: str = typer.Option(None, "--folder", "-f", help="扫描文件夹路径（默认 data/documents）"),
+    para: str = typer.Option("resource", "--para", "-p", help="PARA 分类"),
+    watch: bool = typer.Option(False, "--watch", "-w", help="持续监听文件变化"),
+) -> None:
+    """扫描文件夹，自动导入新文档"""
+    import asyncio
+    from pathlib import Path
+    from aether.config import AETHER_HOME
+    from aether.modules.knowledge.loader import scan_folder, load_file
+    from aether.modules.knowledge.chunker import chunk_text
+    from aether.modules.knowledge.store import KnowledgeStore
+
+    scan_dir = Path(folder).expanduser() if folder else AETHER_HOME / "data" / "documents"
+    store = KnowledgeStore()
+
+    def _do_scan() -> int:
+        """执行一次扫描，返回新导入数量"""
+        files = scan_folder(scan_dir)
+        if not files:
+            console.print(f"[dim]{scan_dir} 中没有找到支持的文档[/dim]")
+            return 0
+
+        # 获取已导入的路径
+        existing = {doc["path"] for doc in store.list_documents()}
+        new_files = [f for f in files if str(f) not in existing]
+
+        if not new_files:
+            console.print(f"[dim]没有新文档需要导入（已导入 {len(files)} 个）[/dim]")
+            return 0
+
+        imported = 0
+        for f in new_files:
+            try:
+                text = load_file(f)
+                chunks = chunk_text(text, source=str(f))
+                store.add_document(str(f), f.name, chunks, para=para)
+                console.print(f"  [green]+[/green] {f.name} ({len(chunks)} 块)")
+                imported += 1
+            except Exception as e:
+                console.print(f"  [red]x[/red] {f.name}: {e}")
+
+        return imported
+
+    console.print(f"[bold cyan]扫描:[/bold cyan] {scan_dir}\n")
+
+    if not watch:
+        count = _do_scan()
+        console.print(f"\n导入完成: {count} 个新文档")
+        return
+
+    # 持续监听模式
+    console.print("[dim]监听模式：按 Ctrl+C 退出[/dim]\n")
+    import time
+    try:
+        while True:
+            count = _do_scan()
+            if count > 0:
+                console.print(f"[green]新导入 {count} 个文档[/green]")
+            time.sleep(5)  # 每 5 秒扫描一次
+    except KeyboardInterrupt:
+        console.print("\n[dim]已停止监听[/dim]")
+
+
 # === OKR 命令 ===
 
 @okr_app.command("set")

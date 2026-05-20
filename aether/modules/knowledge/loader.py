@@ -1,10 +1,26 @@
-"""文档加载器 — 支持 PDF/Markdown/TXT/网页"""
+"""文档加载器 — 支持 PDF/Markdown/TXT/网页 + 文件夹扫描"""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from loguru import logger
+
+SUPPORTED_SUFFIXES = {".md", ".markdown", ".txt", ".text", ".log", ".pdf"}
+
+
+def scan_folder(folder: str | Path) -> list[Path]:
+    """扫描文件夹，返回所有支持的文档路径"""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+
+    files: list[Path] = []
+    for f in sorted(folder.rglob("*")):
+        if f.is_file() and f.suffix.lower() in SUPPORTED_SUFFIXES and not f.name.startswith("."):
+            files.append(f)
+    return files
 
 
 def load_file(path: str | Path) -> str:
