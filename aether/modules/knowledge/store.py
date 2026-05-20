@@ -69,8 +69,9 @@ class KnowledgeStore:
         title: str,
         chunks: list[TextChunk],
         para: str = "resource",
+        skip_rebuild: bool = False,
     ) -> int:
-        """添加文档及其文本块"""
+        """添加文档及其文本块。skip_rebuild=True 时跳过索引重建（用于批量导入）"""
         if para not in PARA_CATEGORIES:
             raise ValueError(f"无效的 PARA 分类: {para}，可选: {PARA_CATEGORIES}")
 
@@ -90,11 +91,15 @@ class KnowledgeStore:
         conn.commit()
         conn.close()
 
-        # 重建 BM25 索引
-        self._rebuild_index()
+        if not skip_rebuild:
+            self._rebuild_index()
 
-        logger.info(f"文档已导入: {title} (id={doc_id}, {len(chunks)} 块, PARA={para})")
+        logger.debug(f"文档已导入: {title} (id={doc_id}, {len(chunks)} 块, PARA={para})")
         return doc_id
+
+    def rebuild_index(self) -> None:
+        """手动重建 BM25 索引（批量导入后调用）"""
+        self._rebuild_index()
 
     def search(self, query: str, top_k: int = 5, para_filter: str | None = None) -> list[SearchResult]:
         """BM25 搜索"""

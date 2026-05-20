@@ -326,15 +326,31 @@ def kb_scan(
             return 0
 
         imported = 0
-        for f in new_files:
-            try:
-                text = load_file(f)
-                chunks = chunk_text(text, source=str(f))
-                store.add_document(str(f), f.name, chunks, para=para)
-                console.print(f"  [green]+[/green] {f.name} ({len(chunks)} 块)")
-                imported += 1
-            except Exception as e:
-                console.print(f"  [red]x[/red] {f.name}: {e}")
+        from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn
+
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
+            console=console,
+        ) as progress:
+            task = progress.add_task("导入文档...", total=len(new_files))
+            for f in new_files:
+                try:
+                    text = load_file(f)
+                    chunks = chunk_text(text, source=str(f))
+                    store.add_document(str(f), f.name, chunks, para=para, skip_rebuild=True)
+                    imported += 1
+                    progress.update(task, advance=1, description=f"[green]{imported}[/green] 已导入")
+                except Exception as e:
+                    progress.update(task, advance=1, description=f"[red]失败: {f.name}[/red]")
+
+        # 批量导入完成后一次性建索引
+        if imported > 0:
+            console.print(f"[dim]正在建立索引 ({store.chunk_count} 个文本块)...[/dim]")
+            store.rebuild_index()
+            console.print(f"[green]索引建立完成[/green]")
 
         return imported
 
