@@ -174,23 +174,123 @@ def stats() -> None:
 # === 知识库命令 ===
 
 @kb_app.command("add")
-def kb_add(file_path: str = typer.Argument(..., help="文档路径")) -> None:
+def kb_add(
+    file_path: str = typer.Argument(..., help="文档路径或 URL"),
+    para: str = typer.Option("resource", "--para", "-p", help="PARA 分类: project/area/resource/archive"),
+) -> None:
     """添加文档到知识库"""
-    console.print(f"[bold]添加文档:[/bold] {file_path}")
-    console.print("[yellow]此功能将在 Phase 3 实现[/yellow]")
+    import asyncio
+    from aether.modules.knowledge.loader import load_file, load_url
+    from aether.modules.knowledge.chunker import chunk_text
+    from aether.modules.knowledge.store import KnowledgeStore
+
+    store = KnowledgeStore()
+
+    async def _add():
+        # 判断是 URL 还是本地文件
+        if file_path.startswith("http://") or file_path.startswith("https://"):
+            console.print(f"[bold]加载网页:[/bold] {file_path}")
+            text = await load_url(file_path)
+            title = file_path.split("//")[-1][:50]
+            source = file_path
+        else:
+            from pathlib import Path
+            p = Path(file_path).expanduser()
+            console.print(f"[bold]加载文件:[/bold] {p.name}")
+            text = load_file(p)
+            title = p.name
+            source = str(p)
+
+        chunks = chunk_text(text, source=source)
+        doc_id = store.add_document(source, title, chunks, para=para)
+        console.print(f"[green]已导入[/green] {title} (id={doc_id}, {len(chunks)} 块, PARA={para})")
+
+    try:
+        asyncio.run(_add())
+    except FileNotFoundError as e:
+        console.print(f"[bold red]错误:[/bold red] {e}")
+        raise typer.Exit(1)
+    except Exception as e:
+        console.print(f"[bold red]错误:[/bold red] {e}")
+        raise typer.Exit(1)
 
 
 @kb_app.command("search")
-def kb_search(query: str = typer.Argument(..., help="搜索关键词")) -> None:
+def kb_search(
+    query: str = typer.Argument(..., help="搜索关键词"),
+    para: str = typer.Option(None, "--para", "-p", help="PARA 分类筛选"),
+    top_k: int = typer.Option(5, "--top-k", "-k", help="返回结果数量"),
+) -> None:
     """搜索知识库"""
-    console.print(f"[bold]搜索:[/bold] {query}")
-    console.print("[yellow]此功能将在 Phase 3 实现[/yellow]")
+    from aether.modules.knowledge.store import KnowledgeStore
+    from aether.modules.knowledge.rag import format_search_results
+
+    store = KnowledgeStore()
+    results = store.search(query, top_k=top_k, para_filter=para)
+    console.print(format_search_results(results))
 
 
 @kb_app.command("list")
-def kb_list() -> None:
+def kb_list(
+    para: str = typer.Option(None, "--para", "-p", help="PARA 分类筛选"),
+) -> None:
     """列出知识库中的文档"""
-    console.print("[yellow]此功能将在 Phase 3 实现[/yellow]")
+    from aether.modules.knowledge.store import KnowledgeStore
+
+    store = KnowledgeStore()
+    docs = store.list_documents(para_filter=para)
+
+    if not docs:
+        console.print("[dim]知识库为空，用 `aether kb add` 导入文档[/dim]")
+        return
+
+    # 按 PARA 分组显示
+    from collections import defaultdict
+    by_para = defaultdict(list)
+    for doc in docs:
+        by_para[doc["para_category"]].append(doc)
+
+    para_labels = {"project": "Projects", "area": "Areas", "resource": "Resources", "archive": "Archives"}
+    for cat in ("project", "area", "resource", "archive"):
+        cat_docs = by_para.get(cat, [])
+        if not cat_docs:
+            continue
+        console.print(f"\n[bold cyan]{para_labels[cat]}:[/bold cyan]")
+        for doc in cat_docs:
+            console.print(f"  [{doc['id']}] {doc['title']}")
+
+    console.print(f"\n共 {len(docs)} 个文档, {store.chunk_count} 个文本块")
+
+
+@kb_app.command("move")
+def kb_move(
+    doc_id: int = typer.Argument(..., help="文档 ID"),
+    para: str = typer.Argument(..., help="目标 PARA 分类: project/area/resource/archive"),
+) -> None:
+    """移动文档到另一个 PARA 分类"""
+    from aether.modules.knowledge.store import KnowledgeStore
+
+    store = KnowledgeStore()
+    if store.move_to_para(doc_id, para):
+        console.print(f"[green]文档 {doc_id} 已移至 {para}[/green]")
+    else:
+        console.print(f"[bold red]文档 {doc_id} 不存在[/bold red]")
+        raise typer.Exit(1)
+
+
+@kb_app.command("delete")
+def kb_delete(
+    doc_id: int = typer.Argument(..., help="文档 ID"),
+) -> None:
+    """删除文档"""
+    from aether.modules.knowledge.store import KnowledgeStore
+
+    store = KnowledgeStore()
+    if store.delete_document(doc_id):
+        console.print(f"[green]文档 {doc_id} 已删除[/green]")
+    else:
+        console.print(f"[bold red]文档 {doc_id} 不存在[/bold red]")
+        raise typer.Exit(1)
 
 
 # === OKR 命令 ===

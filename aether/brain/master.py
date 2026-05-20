@@ -71,6 +71,9 @@ class MasterBrain(BaseAgent):
         if system == "search" and self._search_tool:
             return await self._handle_search(task, query)
 
+        if system == "knowledge":
+            return await self._handle_knowledge(task, query)
+
         # 非 assistant 的特定子系统，路由过去
         if system != "assistant" and system in self._agents:
             agent = self._agents[system]
@@ -140,6 +143,23 @@ class MasterBrain(BaseAgent):
         )
 
         return response.content
+
+    async def _handle_knowledge(self, original_task: str, query: str) -> str:
+        """处理知识库查询：RAG 检索 → LLM 生成回答"""
+        logger.info(f"[主脑] 知识库查询: {query}")
+
+        try:
+            from aether.modules.knowledge.store import KnowledgeStore
+            from aether.modules.knowledge.rag import rag_query
+
+            store = KnowledgeStore()
+            if store.doc_count == 0:
+                return "知识库为空，请先用 `aether kb add` 导入文档。"
+
+            return await rag_query(original_task, self.llm, store)
+        except Exception as e:
+            logger.error(f"知识库查询失败: {e}")
+            return f"知识库查询出错: {e}"
 
 
 # 需要导入 token_tracker
