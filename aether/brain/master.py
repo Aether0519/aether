@@ -37,7 +37,8 @@ class MasterBrain(BaseAgent):
 
     name = "master_brain"
     description = "顶层核心中枢，统筹调度所有子系统"
-    system_prompt = INTENT_PROMPT
+    system_prompt = "你是 Aether 主脑，全域主脑式 AI 智能生态系统的核心。你负责回答用户的日常问题、对话、写作、知识问答等。用中文回复，简洁有用。"
+    _intent_prompt = INTENT_PROMPT
 
     def __init__(self, llm: Any) -> None:
         super().__init__(llm)
@@ -68,25 +69,22 @@ class MasterBrain(BaseAgent):
 
         # Step 2: 路由执行
         if system == "search" and self._search_tool:
-            # 需要搜索
             return await self._handle_search(task, query)
 
-        if system in self._agents:
-            # 路由到子 Agent
+        # 非 assistant 的特定子系统，路由过去
+        if system != "assistant" and system in self._agents:
             agent = self._agents[system]
             return await agent.execute(query)
 
-        # 默认用 assistant
-        if "assistant" in self._agents:
-            return await self._agents["assistant"].execute(task)
-
-        # fallback：主脑自己回答
+        # assistant 或默认：主脑自己回答（带工具能力）
+        if self.has_tools:
+            return await self.think_with_tools(task)
         return await self.think(task)
 
     async def _detect_intent(self, task: str) -> dict:
         """用 LLM 识别用户意图"""
         messages = [
-            Message(role="system", content=INTENT_PROMPT),
+            Message(role="system", content=self._intent_prompt),
             Message(role="user", content=task),
         ]
 
