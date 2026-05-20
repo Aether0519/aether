@@ -6,10 +6,12 @@ app:
 
 llm:
   provider: "mimo"
-  model: "MiMo-V2.5"
+  model: "mimo-v2.5-pro"
   max_tokens: 4096
   temperature: 0.7
   max_context_window: 1000000  # 1M tokens
+  request_timeout: 120.0
+  max_retries: 3
 
 knowledge:
   chunk_size: 1000

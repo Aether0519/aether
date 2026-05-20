@@ -14,10 +14,12 @@ AETHER_HOME = Path(os.getenv("AETHER_HOME", Path.home() / "aether"))
 
 class LLMConfig(BaseModel):
     provider: str = "mimo"
-    model: str = "MiMo-V2.5"
+    model: str = "mimo-v2.5-pro"
     max_tokens: int = 4096
     temperature: float = 0.7
     max_context_window: int = 1_000_000
+    request_timeout: float = 120.0
+    max_retries: int = 3
 
 
 class KnowledgeConfig(BaseModel):
@@ -46,8 +48,8 @@ class Settings(BaseSettings):
     """全局配置，优先读环境变量，fallback 到 config.yaml"""
 
     mimo_api_key: str = ""
-    mimo_api_base: str = "https://api.mimo.ai/v1"
-    mimo_model: str = "MiMo-V2.5"
+    mimo_api_base: str = "https://token-plan-cn.xiaomimimo.com/v1"
+    mimo_model: str = "mimo-v2.5-pro"
     aether_home: Path = AETHER_HOME
     aether_log_level: str = "INFO"
 

@@ -1,7 +1,12 @@
 """CLI 入口"""
 
+from __future__ import annotations
+
+import asyncio
+
 import typer
 from rich.console import Console
+from rich.markdown import Markdown
 
 from aether import __version__
 
@@ -44,28 +49,93 @@ app.add_typer(health_app, name="health")
 app.add_typer(work_app, name="work")
 
 
+def _get_agent():
+    """创建 Assistant Agent 实例"""
+    from aether.core.llm.mimo import MiMoProvider
+    from aether.modules.assistant.chat import AssistantAgent
+
+    llm = MiMoProvider()
+    return AssistantAgent(llm)
+
+
 @app.command()
 def chat() -> None:
-    """进入交互对话模式"""
-    console.print("[bold cyan]Aether 超级助理[/bold cyan] 已启动，输入消息开始对话（输入 quit 退出）")
-    # TODO: Phase 4 实现
-    console.print("[yellow]此功能将在 Phase 4 实现[/yellow]")
+    """进入交互对话模式（流式输出）"""
+    from aether.modules.assistant.chat import AssistantAgent
+    from aether.core.llm.mimo import MiMoProvider
 
+    llm = MiMoProvider()
+    agent = AssistantAgent(llm)
 
-@app.command()
-def run(task: str = typer.Argument(..., help="任务描述")) -> None:
-    """执行一次任务"""
-    console.print(f"[bold]执行任务:[/bold] {task}")
-    # TODO: Phase 2 实现
-    console.print("[yellow]此功能将在 Phase 2 实现[/yellow]")
+    console.print("[bold cyan]Aether 超级助理[/bold cyan] 已启动")
+    console.print("[dim]输入消息开始对话，quit/exit 退出[/dim]\n")
+
+    while True:
+        try:
+            user_input = console.input("[bold green]> [/bold green]")
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[dim]再见[/dim]")
+            break
+
+        if not user_input.strip():
+            continue
+        if user_input.strip().lower() in ("quit", "exit", "q"):
+            console.print("[dim]再见[/dim]")
+            break
+
+        # 流式输出
+        console.print()
+        full_response = ""
+
+        async def _stream():
+            nonlocal full_response
+            async for chunk in agent.think_stream(user_input):
+                console.print(chunk, end="", highlight=False)
+                full_response += chunk
+            console.print()  # 换行
+
+        try:
+            asyncio.run(_stream())
+        except Exception as e:
+            console.print(f"\n[bold red]错误:[/bold red] {e}")
+            console.print("[dim]请检查 MIMO_API_KEY 是否配置正确[/dim]")
+
+        console.print()
 
 
 @app.command()
 def ask(question: str = typer.Argument(..., help="问题")) -> None:
-    """单次问答"""
-    console.print(f"[bold]问题:[/bold] {question}")
-    # TODO: Phase 4 实现
-    console.print("[yellow]此功能将在 Phase 4 实现[/yellow]")
+    """单次问答（流式输出）"""
+    from aether.modules.assistant.chat import AssistantAgent
+    from aether.core.llm.mimo import MiMoProvider
+
+    llm = MiMoProvider()
+    agent = AssistantAgent(llm)
+
+    async def _run():
+        async for chunk in agent.think_stream(question):
+            console.print(chunk, end="", highlight=False)
+        console.print()
+
+    try:
+        asyncio.run(_run())
+    except Exception as e:
+        console.print(f"\n[bold red]错误:[/bold red] {e}")
+        raise typer.Exit(1)
+
+
+@app.command()
+def stats() -> None:
+    """查看 Token 消耗统计"""
+    from aether.core.llm.token import token_tracker
+
+    today = token_tracker.get_daily_stats()
+    month = token_tracker.get_monthly_stats()
+
+    console.print("[bold cyan]Token 消耗统计[/bold cyan]\n")
+    console.print(f"今日: {today['total_tokens']:,} tokens ({today['request_count']} 次请求)")
+    console.print(f"本月: {month['total_tokens']:,} tokens ({month['request_count']} 次请求)")
+    console.print(f"\n{token_tracker.summary_by_agent()}")
 
 
 # === 知识库命令 ===
@@ -74,20 +144,20 @@ def ask(question: str = typer.Argument(..., help="问题")) -> None:
 def kb_add(file_path: str = typer.Argument(..., help="文档路径")) -> None:
     """添加文档到知识库"""
     console.print(f"[bold]添加文档:[/bold] {file_path}")
-    # TODO: Phase 3 实现
+    console.print("[yellow]此功能将在 Phase 3 实现[/yellow]")
 
 
 @kb_app.command("search")
 def kb_search(query: str = typer.Argument(..., help="搜索关键词")) -> None:
     """搜索知识库"""
     console.print(f"[bold]搜索:[/bold] {query}")
-    # TODO: Phase 3 实现
+    console.print("[yellow]此功能将在 Phase 3 实现[/yellow]")
 
 
 @kb_app.command("list")
 def kb_list() -> None:
     """列出知识库中的文档"""
-    # TODO: Phase 3 实现
+    console.print("[yellow]此功能将在 Phase 3 实现[/yellow]")
 
 
 # === OKR 命令 ===
@@ -96,13 +166,13 @@ def kb_list() -> None:
 def okr_set(objective: str = typer.Argument(..., help="目标")) -> None:
     """设置 OKR 目标"""
     console.print(f"[bold]设置目标:[/bold] {objective}")
-    # TODO: Phase 7 实现
+    console.print("[yellow]此功能将在 Phase 7 实现[/yellow]")
 
 
 @okr_app.command("track")
 def okr_track() -> None:
     """查看 OKR 进度"""
-    # TODO: Phase 7 实现
+    console.print("[yellow]此功能将在 Phase 7 实现[/yellow]")
 
 
 # === 健康命令 ===
@@ -114,7 +184,7 @@ def health_log(
 ) -> None:
     """记录健康数据"""
     console.print(f"[bold]记录:[/bold] {metric} = {value}")
-    # TODO: Phase 8 实现
+    console.print("[yellow]此功能将在 Phase 8 实现[/yellow]")
 
 
 # === 信息命令 ===
@@ -122,13 +192,13 @@ def health_log(
 @info_app.command("summary")
 def info_summary() -> None:
     """今日信息摘要"""
-    # TODO: Phase 5 实现
+    console.print("[yellow]此功能将在 Phase 5 实现[/yellow]")
 
 
 @info_app.command("feed")
 def info_feed() -> None:
     """查看信息流"""
-    # TODO: Phase 5 实现
+    console.print("[yellow]此功能将在 Phase 5 实现[/yellow]")
 
 
 # === 工作命令 ===
@@ -137,14 +207,14 @@ def info_feed() -> None:
 def work_add(file_path: str = typer.Argument(..., help="工作文档路径")) -> None:
     """添加工作文档"""
     console.print(f"[bold]添加工作文档:[/bold] {file_path}")
-    # TODO: Phase 6 实现
+    console.print("[yellow]此功能将在 Phase 6 实现[/yellow]")
 
 
 @work_app.command("search")
 def work_search(query: str = typer.Argument(..., help="搜索关键词")) -> None:
     """搜索工作知识库"""
     console.print(f"[bold]搜索:[/bold] {query}")
-    # TODO: Phase 6 实现
+    console.print("[yellow]此功能将在 Phase 6 实现[/yellow]")
 
 
 if __name__ == "__main__":

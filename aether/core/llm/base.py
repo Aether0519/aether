@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -14,18 +15,18 @@ class Message:
 
 
 @dataclass
+class TokenUsage:
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+
+@dataclass
 class LLMResponse:
     content: str
     model: str
     usage: TokenUsage
     raw: Any = None
-
-
-@dataclass
-class TokenUsage:
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-    total_tokens: int = 0
 
 
 class LLMProvider(ABC):
@@ -39,7 +40,18 @@ class LLMProvider(ABC):
         max_tokens: int = 4096,
         temperature: float = 0.7,
     ) -> LLMResponse:
-        """发送对话请求"""
+        """发送对话请求，返回完整响应"""
+        ...
+
+    @abstractmethod
+    def chat_stream(
+        self,
+        messages: list[Message],
+        *,
+        max_tokens: int = 4096,
+        temperature: float = 0.7,
+    ) -> AsyncIterator[str]:
+        """流式对话，逐 chunk 返回文本"""
         ...
 
     @abstractmethod
@@ -50,7 +62,7 @@ class LLMProvider(ABC):
         max_tokens: int = 4096,
         temperature: float = 0.7,
     ) -> LLMResponse:
-        """文本补全"""
+        """文本补全（简化接口，内部调 chat）"""
         ...
 
     @abstractmethod
