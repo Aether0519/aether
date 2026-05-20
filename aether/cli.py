@@ -51,7 +51,7 @@ app.add_typer(work_app, name="work")
 def _create_brain():
     """创建主脑实例（带搜索工具和子 Agent）"""
     from aether.core.llm.mimo import MiMoProvider
-    from aether.core.tools.search import web_search_tool
+    from aether.core.tools.search import web_search_tool, read_webpage_tool
     from aether.brain.master import MasterBrain
     from aether.modules.assistant.chat import AssistantAgent
 
@@ -64,6 +64,7 @@ def _create_brain():
     # 注册子 Agent（带搜索工具）
     assistant = AssistantAgent(llm)
     assistant.register_tool(web_search_tool)
+    assistant.register_tool(read_webpage_tool)
     brain.register_agent(assistant)
 
     return brain
@@ -72,12 +73,13 @@ def _create_brain():
 def _create_assistant():
     """创建助理 Agent（带搜索工具）"""
     from aether.core.llm.mimo import MiMoProvider
-    from aether.core.tools.search import web_search_tool
+    from aether.core.tools.search import web_search_tool, read_webpage_tool
     from aether.modules.assistant.chat import AssistantAgent
 
     llm = MiMoProvider()
     agent = AssistantAgent(llm)
     agent.register_tool(web_search_tool)
+    agent.register_tool(read_webpage_tool)
     return agent
 
 

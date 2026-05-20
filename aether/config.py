@@ -50,7 +50,6 @@ class Settings(BaseSettings):
     mimo_api_key: str = ""
     mimo_api_base: str = "https://token-plan-cn.xiaomimimo.com/v1"
     mimo_model: str = "mimo-v2.5-pro"
-    tavily_api_key: str = ""
     aether_home: Path = AETHER_HOME
     aether_log_level: str = "INFO"
 
