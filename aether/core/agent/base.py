@@ -1,4 +1,4 @@
-"""基础 Agent 类"""
+"""基础 Agent 类 — 支持工具调用"""
 
 from __future__ import annotations
 
@@ -13,8 +13,11 @@ from typing import Any
 from loguru import logger
 
 from aether.config import AETHER_HOME
-from aether.core.llm.base import LLMProvider, Message
+from aether.core.llm.base import LLMProvider, Message, ToolCall
 from aether.core.llm.token import token_tracker
+from aether.core.agent.tools import ToolDefinition, ToolExecutor, ToolRegistry
+
+MAX_TOOL_ROUNDS = 3
 
 
 class BaseAgent(ABC):
@@ -23,18 +26,36 @@ class BaseAgent(ABC):
     name: str = "base_agent"
     description: str = ""
     system_prompt: str = ""
-    max_history: int = 20  # 短期记忆：最近 N 条对话
+    max_history: int = 20
 
     def __init__(self, llm: LLMProvider) -> None:
         self.llm = llm
         self.history: list[Message] = []
         self._session_id: str = datetime.now().strftime("%Y%m%d_%H%M%S")
         self._db_path: Path = AETHER_HOME / "data" / "db" / "conversations.db"
+        # 工具相关
+        self._tool_registry = ToolRegistry()
+        self._tool_executor = ToolExecutor(self._tool_registry)
 
-    # === 对话 ===
+    # === 工具注册 ===
+
+    def register_tool(self, tool: ToolDefinition) -> None:
+        """注册工具"""
+        self._tool_registry.register(tool)
+
+    def register_tools(self, tools: list[ToolDefinition]) -> None:
+        """批量注册工具"""
+        for tool in tools:
+            self.register_tool(tool)
+
+    @property
+    def has_tools(self) -> bool:
+        return self._tool_registry.has_tools()
+
+    # === 对话（纯文本，不触发工具） ===
 
     async def think(self, user_input: str) -> str:
-        """处理用户输入，返回完整响应"""
+        """处理用户输入，返回完整响应（不触发工具）"""
         messages = self._build_messages(user_input)
         logger.debug(f"[{self.name}] 思考中... 输入长度: {len(user_input)}")
 
@@ -54,7 +75,7 @@ class BaseAgent(ABC):
         return response.content
 
     async def think_stream(self, user_input: str) -> AsyncIterator[str]:
-        """流式处理用户输入，逐 chunk 返回"""
+        """流式处理用户输入，逐 chunk 返回（不触发工具）"""
         messages = self._build_messages(user_input)
         logger.debug(f"[{self.name}] 流式思考中... 输入长度: {len(user_input)}")
 
@@ -66,16 +87,114 @@ class BaseAgent(ABC):
         self._append_history("user", user_input)
         self._append_history("assistant", full_response)
 
-        # 流式完成后记录 token（估算）
         prompt_tokens = self.llm.count_tokens("".join(m.content for m in messages))
         completion_tokens = self.llm.count_tokens(full_response)
-        token_tracker.record(
-            prompt_tokens,
-            completion_tokens,
-            agent_name=self.name,
-        )
+        token_tracker.record(prompt_tokens, completion_tokens, agent_name=self.name)
 
         logger.debug(f"[{self.name}] 流式响应完成, 估算 Token: {prompt_tokens + completion_tokens}")
+
+    # === 带工具调用的对话 ===
+
+    async def think_with_tools(self, user_input: str) -> str:
+        """处理用户输入，支持自动工具调用循环"""
+        messages = self._build_messages(user_input)
+        tools = self._tool_registry.to_openai_tools() if self.has_tools else None
+
+        for round_num in range(MAX_TOOL_ROUNDS):
+            logger.debug(f"[{self.name}] 工具调用轮次 {round_num + 1}")
+
+            response = await self.llm.chat(messages, tools=tools)
+
+            # 没有 tool_calls，直接返回文本
+            if not response.tool_calls:
+                self._append_history("user", user_input)
+                self._append_history("assistant", response.content)
+                token_tracker.record(
+                    response.usage.prompt_tokens,
+                    response.usage.completion_tokens,
+                    agent_name=self.name,
+                    model=response.model,
+                )
+                return response.content
+
+            # 有 tool_calls，执行工具
+            # 先把 assistant 的 tool_calls 消息加入上下文
+            messages.append(Message(
+                role="assistant",
+                content=response.content or "",
+                tool_calls=response.tool_calls,
+            ))
+
+            # 执行每个工具调用
+            tool_calls = [
+                ToolCall(id=tc.id, name=tc.name, arguments=tc.arguments)
+                for tc in response.tool_calls
+            ]
+            results = await self._tool_executor.execute(tool_calls)
+
+            # 把工具结果注入消息
+            for result in results:
+                messages.append(Message(
+                    role="tool",
+                    content=result.output,
+                    tool_call_id=result.tool_call_id,
+                ))
+
+            logger.info(f"[{self.name}] 工具调用完成: {[r.name for r in results]}")
+
+        # 超过最大轮次，返回最后的响应
+        self._append_history("user", user_input)
+        self._append_history("assistant", response.content or "工具调用轮次已达上限")
+        return response.content or "工具调用轮次已达上限"
+
+    async def think_stream_with_tools(self, user_input: str) -> AsyncIterator[str]:
+        """带工具调用的流式对话：先执行工具，再流式输出最终回答"""
+        messages = self._build_messages(user_input)
+        tools = self._tool_registry.to_openai_tools() if self.has_tools else None
+
+        for round_num in range(MAX_TOOL_ROUNDS):
+            # 非流式调用（获取 tool_calls）
+            response = await self.llm.chat(messages, tools=tools)
+
+            if not response.tool_calls:
+                # 没有工具调用，流式重新生成最终回答
+                # 用最后的消息重新流式调用
+                break
+
+            # 有 tool_calls，执行工具
+            messages.append(Message(
+                role="assistant",
+                content=response.content or "",
+                tool_calls=response.tool_calls,
+            ))
+
+            tool_calls = [
+                ToolCall(id=tc.id, name=tc.name, arguments=tc.arguments)
+                for tc in response.tool_calls
+            ]
+            results = await self._tool_executor.execute(tool_calls)
+
+            for result in results:
+                messages.append(Message(
+                    role="tool",
+                    content=result.output,
+                    tool_call_id=result.tool_call_id,
+                ))
+
+            logger.info(f"[{self.name}] 工具调用完成: {[r.name for r in results]}")
+
+        # 流式输出最终回答
+        full_response = ""
+        async for chunk in self.llm.chat_stream(messages):
+            full_response += chunk
+            yield chunk
+
+        self._append_history("user", user_input)
+        self._append_history("assistant", full_response)
+
+        prompt_tokens = self.llm.count_tokens("".join(m.content for m in messages))
+        completion_tokens = self.llm.count_tokens(full_response)
+        token_tracker.record(prompt_tokens, completion_tokens, agent_name=self.name)
 
     # === 记忆管理 ===
 
@@ -91,7 +210,6 @@ class BaseAgent(ABC):
     def _append_history(self, role: str, content: str) -> None:
         """追加到对话历史"""
         self.history.append(Message(role=role, content=content))
-        # 异步持久化（不阻塞）
         self._persist_message(role, content)
 
     def _persist_message(self, role: str, content: str) -> None:

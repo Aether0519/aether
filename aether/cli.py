@@ -6,7 +6,6 @@ import asyncio
 
 import typer
 from rich.console import Console
-from rich.markdown import Markdown
 
 from aether import __version__
 
@@ -49,23 +48,60 @@ app.add_typer(health_app, name="health")
 app.add_typer(work_app, name="work")
 
 
-def _get_agent():
-    """创建 Assistant Agent 实例"""
+def _create_brain():
+    """创建主脑实例（带搜索工具和子 Agent）"""
     from aether.core.llm.mimo import MiMoProvider
+    from aether.core.tools.search import web_search_tool
+    from aether.brain.master import MasterBrain
     from aether.modules.assistant.chat import AssistantAgent
 
     llm = MiMoProvider()
-    return AssistantAgent(llm)
+
+    # 创建主脑
+    brain = MasterBrain(llm)
+    brain.register_search_tool(web_search_tool)
+
+    # 注册子 Agent（带搜索工具）
+    assistant = AssistantAgent(llm)
+    assistant.register_tool(web_search_tool)
+    brain.register_agent(assistant)
+
+    return brain
+
+
+def _create_assistant():
+    """创建助理 Agent（带搜索工具）"""
+    from aether.core.llm.mimo import MiMoProvider
+    from aether.core.tools.search import web_search_tool
+    from aether.modules.assistant.chat import AssistantAgent
+
+    llm = MiMoProvider()
+    agent = AssistantAgent(llm)
+    agent.register_tool(web_search_tool)
+    return agent
+
+
+@app.command()
+def run(task: str = typer.Argument(..., help="任务描述")) -> None:
+    """执行任务（主脑调度，支持联网搜索）"""
+    brain = _create_brain()
+
+    async def _run():
+        result = await brain.execute(task)
+        console.print()
+        console.print(result)
+
+    try:
+        asyncio.run(_run())
+    except Exception as e:
+        console.print(f"\n[bold red]错误:[/bold red] {e}")
+        raise typer.Exit(1)
 
 
 @app.command()
 def chat() -> None:
-    """进入交互对话模式（流式输出）"""
-    from aether.modules.assistant.chat import AssistantAgent
-    from aether.core.llm.mimo import MiMoProvider
-
-    llm = MiMoProvider()
-    agent = AssistantAgent(llm)
+    """进入交互对话模式（流式输出，支持联网搜索）"""
+    agent = _create_assistant()
 
     console.print("[bold cyan]Aether 超级助理[/bold cyan] 已启动")
     console.print("[dim]输入消息开始对话，quit/exit 退出[/dim]\n")
@@ -83,37 +119,32 @@ def chat() -> None:
             console.print("[dim]再见[/dim]")
             break
 
-        # 流式输出
         console.print()
         full_response = ""
 
         async def _stream():
             nonlocal full_response
-            async for chunk in agent.think_stream(user_input):
+            async for chunk in agent.think_stream_with_tools(user_input):
                 console.print(chunk, end="", highlight=False)
                 full_response += chunk
-            console.print()  # 换行
+            console.print()
 
         try:
             asyncio.run(_stream())
         except Exception as e:
             console.print(f"\n[bold red]错误:[/bold red] {e}")
-            console.print("[dim]请检查 MIMO_API_KEY 是否配置正确[/dim]")
+            console.print("[dim]请检查 API Key 是否配置正确[/dim]")
 
         console.print()
 
 
 @app.command()
 def ask(question: str = typer.Argument(..., help="问题")) -> None:
-    """单次问答（流式输出）"""
-    from aether.modules.assistant.chat import AssistantAgent
-    from aether.core.llm.mimo import MiMoProvider
-
-    llm = MiMoProvider()
-    agent = AssistantAgent(llm)
+    """单次问答（支持联网搜索）"""
+    agent = _create_assistant()
 
     async def _run():
-        async for chunk in agent.think_stream(question):
+        async for chunk in agent.think_stream_with_tools(question):
             console.print(chunk, end="", highlight=False)
         console.print()
 

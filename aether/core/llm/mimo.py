@@ -1,4 +1,4 @@
-"""MiMo API 实现（OpenAI 兼容格式）"""
+"""MiMo API 实现（OpenAI 兼容格式 + Function Calling）"""
 
 from __future__ import annotations
 
@@ -10,7 +10,24 @@ import tiktoken
 from loguru import logger
 
 from aether.config import settings
-from aether.core.llm.base import LLMProvider, LLMResponse, Message, TokenUsage
+from aether.core.llm.base import LLMProvider, LLMResponse, Message, TokenUsage, ToolCall
+
+
+def _message_to_dict(msg: Message) -> dict:
+    """将 Message 转为 API 请求用的 dict"""
+    d: dict[str, Any] = {"role": msg.role, "content": msg.content}
+    if msg.tool_calls:
+        d["tool_calls"] = [
+            {
+                "id": tc.id,
+                "type": "function",
+                "function": {"name": tc.name, "arguments": tc.arguments},
+            }
+            for tc in msg.tool_calls
+        ]
+    if msg.tool_call_id:
+        d["tool_call_id"] = msg.tool_call_id
+    return d
 
 
 class MiMoProvider(LLMProvider):
@@ -42,15 +59,18 @@ class MiMoProvider(LLMProvider):
         *,
         max_tokens: int = 4096,
         temperature: float = 0.7,
+        tools: list[dict] | None = None,
     ) -> LLMResponse:
         """发送对话请求，返回完整响应"""
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_message_to_dict(m) for m in messages],
             "max_tokens": max_tokens,
             "temperature": temperature,
             "stream": False,
         }
+        if tools:
+            payload["tools"] = tools
 
         last_error: Exception | None = None
         for attempt in range(self.max_retries):
@@ -59,15 +79,7 @@ class MiMoProvider(LLMProvider):
                 resp = await client.post("/chat/completions", json=payload)
                 resp.raise_for_status()
                 data = resp.json()
-
-                content = data["choices"][0]["message"]["content"]
-                usage_data = data.get("usage", {})
-                usage = TokenUsage(
-                    prompt_tokens=usage_data.get("prompt_tokens", 0),
-                    completion_tokens=usage_data.get("completion_tokens", 0),
-                    total_tokens=usage_data.get("total_tokens", 0),
-                )
-                return LLMResponse(content=content, model=self.model, usage=usage, raw=data)
+                return self._parse_response(data)
 
             except httpx.HTTPStatusError as e:
                 last_error = e
@@ -88,15 +100,49 @@ class MiMoProvider(LLMProvider):
 
         raise last_error  # type: ignore[misc]
 
+    def _parse_response(self, data: dict) -> LLMResponse:
+        """解析 API 响应"""
+        choice = data["choices"][0]
+        message = choice["message"]
+        content = message.get("content", "") or ""
+
+        # 解析 tool_calls
+        tool_calls = None
+        raw_tool_calls = message.get("tool_calls")
+        if raw_tool_calls:
+            tool_calls = [
+                ToolCall(
+                    id=tc["id"],
+                    name=tc["function"]["name"],
+                    arguments=tc["function"]["arguments"],
+                )
+                for tc in raw_tool_calls
+            ]
+
+        usage_data = data.get("usage", {})
+        usage = TokenUsage(
+            prompt_tokens=usage_data.get("prompt_tokens", 0),
+            completion_tokens=usage_data.get("completion_tokens", 0),
+            total_tokens=usage_data.get("total_tokens", 0),
+        )
+        return LLMResponse(
+            content=content,
+            model=self.model,
+            usage=usage,
+            tool_calls=tool_calls,
+            raw=data,
+        )
+
     def chat_stream(
         self,
         messages: list[Message],
         *,
         max_tokens: int = 4096,
         temperature: float = 0.7,
+        tools: list[dict] | None = None,
     ) -> AsyncIterator[str]:
         """流式对话，逐 chunk 返回文本"""
-        return self._stream(messages, max_tokens=max_tokens, temperature=temperature)
+        return self._stream(messages, max_tokens=max_tokens, temperature=temperature, tools=tools)
 
     async def _stream(
         self,
@@ -104,14 +150,17 @@ class MiMoProvider(LLMProvider):
         *,
         max_tokens: int,
         temperature: float,
+        tools: list[dict] | None = None,
     ) -> AsyncIterator[str]:
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": [_message_to_dict(m) for m in messages],
             "max_tokens": max_tokens,
             "temperature": temperature,
             "stream": True,
         }
+        if tools:
+            payload["tools"] = tools
 
         client = await self._get_client()
         async with client.stream("POST", "/chat/completions", json=payload) as resp:
@@ -119,7 +168,7 @@ class MiMoProvider(LLMProvider):
             async for line in resp.aiter_lines():
                 if not line.startswith("data: "):
                     continue
-                data_str = line[6:]  # 去掉 "data: " 前缀
+                data_str = line[6:]
                 if data_str.strip() == "[DONE]":
                     break
                 try:

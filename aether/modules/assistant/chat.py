@@ -1,4 +1,4 @@
-"""全域超级助理 — 统一交互入口"""
+"""全域超级助理 — 统一交互入口（支持工具调用）"""
 
 from __future__ import annotations
 
@@ -25,10 +25,13 @@ class AssistantAgent(BaseAgent):
 - 文档总结与提炼
 - 任务规划与分解
 - 知识问答与解释
+- 联网搜索获取最新信息
 - 日常对话与建议
 
 请用中文回复，除非用户明确使用英文交流。"""
 
     async def execute(self, task: str, **kwargs: Any) -> str:
-        """执行任务"""
+        """执行任务（自动判断是否需要工具）"""
+        if self.has_tools:
+            return await self.think_with_tools(task)
         return await self.think(task)

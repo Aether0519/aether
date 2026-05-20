@@ -9,9 +9,19 @@ from typing import Any
 
 
 @dataclass
+class ToolCall:
+    """LLM 返回的工具调用"""
+    id: str
+    name: str
+    arguments: str  # JSON string
+
+
+@dataclass
 class Message:
-    role: str  # "system" | "user" | "assistant"
+    role: str  # "system" | "user" | "assistant" | "tool"
     content: str
+    tool_calls: list[ToolCall] | None = None
+    tool_call_id: str | None = None  # role="tool" 时使用
 
 
 @dataclass
@@ -26,6 +36,7 @@ class LLMResponse:
     content: str
     model: str
     usage: TokenUsage
+    tool_calls: list[ToolCall] | None = None
     raw: Any = None
 
 
@@ -39,8 +50,9 @@ class LLMProvider(ABC):
         *,
         max_tokens: int = 4096,
         temperature: float = 0.7,
+        tools: list[dict] | None = None,
     ) -> LLMResponse:
-        """发送对话请求，返回完整响应"""
+        """发送对话请求，返回完整响应。tools 为 OpenAI function calling 格式。"""
         ...
 
     @abstractmethod
@@ -50,6 +62,7 @@ class LLMProvider(ABC):
         *,
         max_tokens: int = 4096,
         temperature: float = 0.7,
+        tools: list[dict] | None = None,
     ) -> AsyncIterator[str]:
         """流式对话，逐 chunk 返回文本"""
         ...
