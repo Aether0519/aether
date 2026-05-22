@@ -121,7 +121,7 @@
 
         /* App layout */
         .app { display: flex; flex-direction: column; height: 100vh; }
-        .page { flex: 1; overflow-y: auto; padding: 32px; max-width: 960px; margin: 0 auto; width: 100%; }
+        .page { flex: 1; overflow-y: auto; padding: 32px 40px; width: 100%; }
 
         /* Page header */
         .page-header {
@@ -332,6 +332,7 @@
                 <a href="/okr" {% if request.url.path == '/okr' %}class="active"{% endif %}>OKR</a>
                 <a href="/health" {% if request.url.path == '/health' %}class="active"{% endif %}>健康</a>
                 <a href="/review" {% if request.url.path == '/review' %}class="active"{% endif %}>复盘</a>
+                <a href="/calendar" {% if request.url.path == '/calendar' %}class="active"{% endif %}>日历</a>
                 <a href="/sessions" {% if request.url.path == '/sessions' %}class="active"{% endif %}>会话历史</a>
                 <a href="/settings" {% if request.url.path == '/settings' %}class="active"{% endif %}>设置</a>
             </div>

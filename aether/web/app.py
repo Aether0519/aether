@@ -676,3 +676,104 @@ async def settings_test_provider(provider_id: int):
         return {"success": False, "error": "Provider 不存在"}
     result = await test_provider_connection(p.api_key, p.api_base, p.model)
     return result
+
+
+# === 日历页面 ===
+
+@app.get("/calendar", response_class=HTMLResponse)
+async def calendar_page(request: Request):
+    """日历视图页面"""
+    return templates.TemplateResponse(request, "calendar.html")
+
+
+@app.get("/api/calendar/events")
+async def calendar_events(year: int, month: int):
+    """获取指定月份的日历事件"""
+    import sqlite3
+    from aether.config import AETHER_HOME
+    from datetime import date
+
+    events: list[dict] = []
+
+    # 月份起止日期
+    start_date = f"{year}-{month:02d}-01"
+    if month == 12:
+        end_date = f"{year + 1}-01-01"
+    else:
+        end_date = f"{year}-{month + 1:02d}-01"
+
+    # OKR 截止日
+    try:
+        okr_db = AETHER_HOME / "data" / "db" / "okr.db"
+        if okr_db.exists():
+            conn = sqlite3.connect(okr_db)
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT title, deadline FROM objectives WHERE deadline >= ? AND deadline < ? AND deadline != ''",
+                (start_date, end_date),
+            ).fetchall()
+            for r in rows:
+                events.append({"date": r["deadline"], "type": "okr", "title": r["title"], "icon": "&#x1f3af;"})
+            rows = conn.execute(
+                "SELECT kr.title, kr.deadline FROM key_results kr WHERE kr.deadline >= ? AND kr.deadline < ? AND kr.deadline != ''",
+                (start_date, end_date),
+            ).fetchall()
+            for r in rows:
+                events.append({"date": r["deadline"], "type": "okr", "title": r["title"], "icon": "&#x1f4cb;"})
+            conn.close()
+    except Exception:
+        pass
+
+    # 健康记录
+    try:
+        health_db = AETHER_HOME / "data" / "db" / "health.db"
+        if health_db.exists():
+            conn = sqlite3.connect(health_db)
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT DISTINCT record_date FROM health_records WHERE record_date >= ? AND record_date < ?",
+                (start_date, end_date),
+            ).fetchall()
+            for r in rows:
+                events.append({"date": r["record_date"], "type": "health", "title": "健康记录", "icon": "&#x1fac0;"})
+            conn.close()
+    except Exception:
+        pass
+
+    # 巡检报告
+    try:
+        patrol_db = AETHER_HOME / "data" / "db" / "patrol.db"
+        if patrol_db.exists():
+            conn = sqlite3.connect(patrol_db)
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT created_at FROM patrol_reports WHERE created_at >= ? AND created_at < ?",
+                (start_date, end_date),
+            ).fetchall()
+            for r in rows:
+                d = r["created_at"][:10] if r["created_at"] else ""
+                if d:
+                    events.append({"date": d, "type": "patrol", "title": "巡检报告", "icon": "&#x1f50d;"})
+            conn.close()
+    except Exception:
+        pass
+
+    # 邮件
+    try:
+        email_db = AETHER_HOME / "data" / "db" / "email.db"
+        if email_db.exists():
+            conn = sqlite3.connect(email_db)
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT subject, received_at FROM emails WHERE received_at >= ? AND received_at < ?",
+                (start_date, end_date),
+            ).fetchall()
+            for r in rows:
+                d = r["received_at"][:10] if r["received_at"] else ""
+                if d:
+                    events.append({"date": d, "type": "email", "title": r["subject"][:30], "icon": "&#x2709;"})
+            conn.close()
+    except Exception:
+        pass
+
+    return {"events": events}
