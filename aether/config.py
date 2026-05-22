@@ -44,6 +44,19 @@ class AppConfig(BaseModel):
     version: str = "0.1.0"
 
 
+class NotifyConfig(BaseModel):
+    feishu_webhook_url: str = ""
+
+
+class EmailConfig(BaseModel):
+    imap_host: str = ""
+    imap_port: int = 993
+    username: str = ""
+    password: str = ""
+    use_ssl: bool = True
+    check_interval: int = 300  # 秒，默认 5 分钟检查一次
+
+
 class Settings(BaseSettings):
     """全局配置，优先读环境变量，fallback 到 config.yaml"""
 
@@ -53,13 +66,26 @@ class Settings(BaseSettings):
     aether_home: Path = AETHER_HOME
     aether_log_level: str = "INFO"
 
+    # 飞书通知
+    feishu_webhook_url: str = ""
+
+    # 邮件监控
+    email_imap_host: str = ""
+    email_imap_port: int = 993
+    email_username: str = ""
+    email_password: str = ""
+    email_use_ssl: bool = True
+    email_check_interval: int = 300
+
     app: AppConfig = AppConfig()
     llm: LLMConfig = LLMConfig()
     knowledge: KnowledgeConfig = KnowledgeConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
     logging: LoggingConfig = LoggingConfig()
+    notify: NotifyConfig = NotifyConfig()
+    email: EmailConfig = EmailConfig()
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": str(AETHER_HOME / ".env"), "env_file_encoding": "utf-8"}
 
 
 def load_config() -> Settings:
@@ -73,11 +99,29 @@ def load_config() -> Settings:
 
     # 把 yaml 的嵌套结构平铺到 Settings 的字段
     settings_kwargs: dict = {}
-    for section in ("app", "llm", "knowledge", "scheduler", "logging"):
+    for section in ("app", "llm", "knowledge", "scheduler", "logging", "notify", "email"):
         if section in yaml_data:
             settings_kwargs[section] = yaml_data[section]
 
-    return Settings(**settings_kwargs)
+    # 从顶层环境变量映射到嵌套 config
+    s = Settings(**settings_kwargs)
+    # 用环境变量覆盖嵌套配置
+    if s.feishu_webhook_url:
+        s.notify.feishu_webhook_url = s.feishu_webhook_url
+    if s.email_imap_host:
+        s.email.imap_host = s.email_imap_host
+    if s.email_imap_port != 993:
+        s.email.imap_port = s.email_imap_port
+    if s.email_username:
+        s.email.username = s.email_username
+    if s.email_password:
+        s.email.password = s.email_password
+    if not s.email_use_ssl:
+        s.email.use_ssl = False
+    if s.email_check_interval != 300:
+        s.email.check_interval = s.email_check_interval
+
+    return s
 
 
 settings = load_config()

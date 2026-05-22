@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}主脑 — Aether{% endblock %}
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>主脑</h2>
+        <div style="display:flex; gap:8px;">
+            <button class="btn" onclick="generatePlan()">今日规划</button>
+            <button class="btn btn-primary" onclick="runPatrol(this)">执行巡检</button>
+        </div>
+    </div>
+
+    <!-- LLM 输出 -->
+    <div id="llm-output" style="display:none; margin-bottom:32px; padding:20px; border:1px solid var(--border); border-radius:var(--radius); white-space:pre-wrap; line-height:1.8; font-size:14px;"></div>
+
+    {% if report %}
+    {% set okr = report.okr_status %}
+    {% set health = report.health_status %}
+    {% set kb = report.kb_status %}
+    {% set info = report.info_status %}
+    {% set tokens = report.token_stats %}
+
+    <!-- 全局状态卡片 -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:32px;">
+        <!-- OKR -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <div style="font-size:11px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px;">OKR</div>
+            <div style="font-size:28px; font-weight:300;">{{ okr.get('total', 0) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px;">活跃目标</div>
+            {% if okr.get('objectives') %}
+            <div style="margin-top:8px;">
+                {% for obj in okr.objectives[:2] %}
+                <div style="font-size:11px; color:var(--text-1); margin-bottom:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    {{ obj.title }} <span style="color:var(--text-2);">{{ obj.progress|int }}%</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 健康 -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <div style="font-size:11px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px;">健康</div>
+            <div style="font-size:28px; font-weight:300;">{{ health.get('recorded_today', 0) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px;">今日记录</div>
+            {% if health.get('today') %}
+            <div style="margin-top:12px;">
+                {% for metric, data in health.today.items() %}
+                <div style="font-size:12px; color:var(--text-1); margin-bottom:4px;">{{ data.label }}: {{ data.value }}{{ data.unit }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- 知识库 -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <div style="font-size:11px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px;">知识库</div>
+            <div style="font-size:28px; font-weight:300;">{{ kb.get('doc_count', 0) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px;">文档 / {{ kb.get('chunk_count', 0) }} 块</div>
+        </div>
+
+        <!-- 信息 -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <div style="font-size:11px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px;">信息</div>
+            <div style="font-size:28px; font-weight:300;">{{ info.get('unread_count', 0) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px;">未读 / {{ info.get('feed_count', 0) }} 源</div>
+        </div>
+
+        <!-- Token -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <div style="font-size:11px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px;">Token</div>
+            <div style="font-size:28px; font-weight:300;">{{ "{:,}".format(tokens.get('today_tokens', 0)) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px;">今日 / {{ tokens.get('today_requests', 0) }} 次</div>
+        </div>
+    </div>
+
+    <!-- 提醒 -->
+    {% if reminders %}
+    <div style="margin-bottom:32px;">
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">待处理 ({{ reminders|length }})</h3>
+        <div style="display:flex; flex-direction:column; gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden;">
+            {% for r in reminders %}
+            <div style="display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--bg-0);" id="reminder-{{ r.id }}">
+                <div style="width:3px; height:16px; background:{% if r.level == 'critical' %}var(--error){% elif r.level == 'warning' %}#eab308{% else %}var(--accent){% endif %}; border-radius:2px; flex-shrink:0;"></div>
+                <div style="flex:1;">
+                    <div style="font-size:13px;">{{ r.title }}</div>
+                    {% if r.detail %}<div style="font-size:12px; color:var(--text-2); margin-top:4px;">{{ r.detail }}</div>{% endif %}
+                </div>
+                <button class="btn btn-ghost" style="font-size:11px; padding:4px 8px;" onclick="dismissReminder({{ r.id }})">关闭</button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 巡检摘要 -->
+    {% if report.summary %}
+    <div style="margin-bottom:32px;">
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">巡检摘要</h3>
+        <div style="padding:20px; border:1px solid var(--border); border-radius:var(--radius); font-size:14px; color:var(--text-1); line-height:1.8;">
+            {{ report.summary }}
+        </div>
+        <div style="font-size:11px; color:var(--text-2); margin-top:12px; letter-spacing:0.5px;">{{ report.created_at[:16] }}</div>
+    </div>
+    {% endif %}
+
+    <!-- OKR 详情 -->
+    {% if okr.get('objectives') %}
+    <div>
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">OKR</h3>
+        {% for obj in okr.objectives %}
+        <div style="padding:20px; border:1px solid var(--border); border-radius:var(--radius); margin-bottom:1px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <span style="font-weight:400;">{{ obj.title }}</span>
+                <span style="font-size:12px; color:var(--text-2);">{{ obj.progress|int }}%</span>
+            </div>
+            <div style="height:4px; background:var(--bg-4); border-radius:2px; overflow:hidden; margin-bottom:8px;">
+                <div style="height:100%; width:{{ obj.progress }}%; background:linear-gradient(90deg, var(--accent), var(--accent2)); border-radius:2px;"></div>
+            </div>
+            {% for kr in obj.krs %}
+            <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-1); margin-bottom:4px;">
+                <span>{% if kr.status == 'completed' %}&#x2705;{% else %}&#x2610;{% endif %}</span>
+                <span style="flex:1;">{{ kr.title }}</span>
+                <span style="color:var(--text-2);">{{ kr.progress }}%</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% else %}
+    <!-- 无报告 -->
+    <div style="text-align:center; padding:80px 0; color:var(--text-2);">
+        <div style="font-size:48px; margin-bottom:16px; opacity:0.3;">&#x1f9e0;</div>
+        <p>暂无巡检报告</p>
+        <p style="font-size:13px; margin-top:8px;">点击「执行巡检」开始全局扫描</p>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+async function runPatrol(btn) {
+    btn.disabled = true;
+    btn.textContent = '巡检中...';
+
+    const res = await fetch('/api/brain/patrol', {method: 'POST'});
+    const data = await res.json();
+
+    if (data.success) {
+        location.reload();
+    } else {
+        btn.disabled = false;
+        btn.textContent = '执行巡检';
+        alert('巡检失败: ' + (data.error || '未知错误'));
+    }
+}
+
+async function dismissReminder(id) {
+    await fetch(`/api/brain/dismiss/${id}`, {method: 'POST'});
+    const el = document.getElementById(`reminder-${id}`);
+    if (el) el.remove();
+}
+
+async function generatePlan() {
+    const output = document.getElementById('llm-output');
+    output.style.display = 'block';
+    output.textContent = '正在生成今日规划...';
+
+    const res = await fetch('/api/brain/plan', {method: 'POST'});
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let content = '';
+    let currentEvent = '';
+
+    while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, {stream: true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+            if (line.startsWith('event: ')) {
+                currentEvent = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
+                const data = line.slice(6);
+                if (currentEvent === 'token' && data) {
+                    content += data + '\n';
+                    output.textContent = content;
+                }
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

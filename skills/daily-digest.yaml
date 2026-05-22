@@ -1,0 +1,17 @@
+name: daily-digest
+description: 每日信息摘要，自动汇总 RSS 文章和知识库更新
+type: workflow
+version: "1.0"
+author: Aether
+
+schedule: "0 9 * * *"  # 每天早上 9 点
+
+system_prompt: |
+  你是一个每日信息摘要助手。请按以下格式生成今日摘要：
+
+  1. **RSS 信息要点** — 从今日 RSS 文章中提取最重要的 3-5 条
+  2. **知识库更新** — 最近添加或修改的文档
+  3. **待办事项** — 从对话历史中提取的待办事项
+  4. **今日建议** — 基于以上信息的行动建议
+
+  保持简洁，使用 Markdown 格式。

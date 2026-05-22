@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}OKR — Aether{% endblock %}
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>OKR</h2>
+        <button class="btn btn-primary" onclick="showNewObjective()">新建目标</button>
+    </div>
+
+    <!-- 新建目标弹窗 -->
+    <div id="modal-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:100; align-items:center; justify-content:center;">
+        <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius); padding:24px; width:480px; max-width:90vw;">
+            <h3 id="modal-title" style="margin-bottom:16px; font-size:16px;">新建目标</h3>
+            <div id="modal-body">
+                <input type="hidden" id="modal-obj-id">
+                <input type="text" id="input-title" placeholder="目标描述" style="width:100%; margin-bottom:12px;">
+                <input type="date" id="input-deadline" style="width:100%; margin-bottom:16px;">
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;">
+                <button class="btn" onclick="closeModal()">取消</button>
+                <button class="btn btn-primary" id="modal-confirm" onclick="confirmModal()">创建</button>
+            </div>
+        </div>
+    </div>
+
+    {% if not okr_data %}
+    <div style="text-align:center; padding:80px 0; color:var(--text-2);">
+        <p style="font-size:14px; color:var(--text-1);">暂无目标</p>
+        <p style="font-size:13px; margin-top:8px;">点击「新建目标」开始规划</p>
+    </div>
+    {% else %}
+    <div style="display:flex; flex-direction:column; gap:16px;">
+        {% for item in okr_data %}
+        {% set obj = item.objective %}
+        {% set krs = item.key_results %}
+        {% set prog = item.progress %}
+        <div class="card" style="padding:20px;" id="obj-{{ obj.id }}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;">
+                <div style="flex:1;">
+                    <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                        <span style="font-size:12px; padding:2px 8px; border-radius:10px; background:var(--accent-glow); color:var(--accent-light);">目标 #{{ obj.id }}</span>
+                        {% if obj.deadline %}<span style="font-size:12px; color:var(--text-2);">截止 {{ obj.deadline }}</span>{% endif %}
+                    </div>
+                    <div style="font-size:16px; font-weight:600;">{{ obj.title }}</div>
+                </div>
+                <div style="display:flex; gap:4px;">
+                    <button class="btn btn-ghost" onclick="showAddKR({{ obj.id }})" title="添加 KR">+ KR</button>
+                    <button class="btn btn-ghost btn-danger" onclick="deleteObjective({{ obj.id }})" title="删除">&#x1f5d1;</button>
+                </div>
+            </div>
+
+            <!-- 整体进度 -->
+            <div style="margin-bottom:16px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-2); margin-bottom:4px;">
+                    <span>整体进度</span>
+                    <span>{{ prog.completed }}/{{ prog.total }} 完成 &middot; {{ prog.avg_progress }}%</span>
+                </div>
+                <div style="height:6px; background:var(--bg-4); border-radius:3px; overflow:hidden;">
+                    <div style="height:100%; width:{{ prog.avg_progress }}%; background:linear-gradient(90deg, var(--accent), var(--accent2)); border-radius:3px; transition:width 0.3s;"></div>
+                </div>
+            </div>
+
+            <!-- 关键结果列表 -->
+            {% if krs %}
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                {% for kr in krs %}
+                <div style="display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg-3); border-radius:var(--radius-sm);" id="kr-{{ kr.id }}">
+                    <button onclick="toggleKR({{ kr.id }}, {{ kr.progress }})" style="background:none; border:none; cursor:pointer; font-size:16px; color:var(--text-1);">
+                        {% if kr.status == 'completed' %}&#x2705;{% else %}&#x2610;{% endif %}
+                    </button>
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-size:13px; {% if kr.status == 'completed' %}text-decoration:line-through; color:var(--text-2);{% endif %}">{{ kr.title }}</div>
+                        <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+                            <div style="flex:1; height:4px; background:var(--bg-4); border-radius:2px; overflow:hidden;">
+                                <div style="height:100%; width:{{ kr.progress }}%; background:{% if kr.progress >= 100 %}var(--success){% elif kr.progress >= 60 %}var(--accent){% else %}var(--accent2){% endif %}; border-radius:2px; transition:width 0.3s;"></div>
+                            </div>
+                            <span style="font-size:11px; color:var(--text-2); min-width:32px; text-align:right;">{{ kr.progress }}%</span>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:2px;">
+                        <button class="btn btn-ghost" style="padding:4px 8px; font-size:11px;" onclick="showUpdateKR({{ kr.id }}, {{ kr.progress }})">更新</button>
+                        <button class="btn btn-ghost btn-danger" style="padding:4px 8px; font-size:11px;" onclick="deleteKR({{ kr.id }})">&#x1f5d1;</button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div style="text-align:center; padding:16px; color:var(--text-2); font-size:13px;">暂无关键结果，点击「+ KR」添加</div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+
+<script>
+let modalMode = 'objective'; // 'objective' | 'kr' | 'update'
+let currentObjId = null;
+let currentKRId = null;
+
+function showNewObjective() {
+    modalMode = 'objective';
+    document.getElementById('modal-title').textContent = '新建目标';
+    document.getElementById('input-title').placeholder = '目标描述';
+    document.getElementById('input-title').value = '';
+    document.getElementById('input-deadline').value = '';
+    document.getElementById('modal-confirm').textContent = '创建';
+    document.getElementById('modal-overlay').style.display = 'flex';
+    document.getElementById('input-title').focus();
+}
+
+function showAddKR(objId) {
+    modalMode = 'kr';
+    currentObjId = objId;
+    document.getElementById('modal-title').textContent = '添加关键结果';
+    document.getElementById('input-title').placeholder = '关键结果描述';
+    document.getElementById('input-title').value = '';
+    document.getElementById('input-deadline').value = '';
+    document.getElementById('modal-confirm').textContent = '添加';
+    document.getElementById('modal-overlay').style.display = 'flex';
+    document.getElementById('input-title').focus();
+}
+
+function showUpdateKR(krId, currentProgress) {
+    modalMode = 'update';
+    currentKRId = krId;
+    document.getElementById('modal-title').textContent = '更新进度';
+    document.getElementById('input-title').placeholder = '进度 (0-100)';
+    document.getElementById('input-title').value = currentProgress;
+    document.getElementById('input-title').type = 'number';
+    document.getElementById('input-deadline').style.display = 'none';
+    document.getElementById('modal-confirm').textContent = '更新';
+    document.getElementById('modal-overlay').style.display = 'flex';
+    document.getElementById('input-title').focus();
+}
+
+function closeModal() {
+    document.getElementById('modal-overlay').style.display = 'none';
+    document.getElementById('input-title').type = 'text';
+    document.getElementById('input-deadline').style.display = '';
+}
+
+async function confirmModal() {
+    const title = document.getElementById('input-title').value.trim();
+    const deadline = document.getElementById('input-deadline').value || null;
+    if (!title) return;
+
+    if (modalMode === 'objective') {
+        await fetch('/api/okr/objective', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title, deadline})
+        });
+    } else if (modalMode === 'kr') {
+        await fetch(`/api/okr/objective/${currentObjId}/kr`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title, deadline})
+        });
+    } else if (modalMode === 'update') {
+        const progress = Math.max(0, Math.min(100, parseInt(title) || 0));
+        await fetch(`/api/okr/kr/${currentKRId}/update`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({progress})
+        });
+    }
+    closeModal();
+    location.reload();
+}
+
+async function toggleKR(krId, currentProgress) {
+    const newProgress = currentProgress >= 100 ? 0 : 100;
+    await fetch(`/api/okr/kr/${krId}/update`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({progress: newProgress})
+    });
+    location.reload();
+}
+
+async function deleteObjective(objId) {
+    if (!confirm('确定删除此目标及所有关键结果？')) return;
+    await fetch(`/api/okr/objective/${objId}/delete`, {method: 'POST'});
+    location.reload();
+}
+
+async function deleteKR(krId) {
+    if (!confirm('确定删除此关键结果？')) return;
+    await fetch(`/api/okr/kr/${krId}/delete`, {method: 'POST'});
+    location.reload();
+}
+
+// ESC 关闭弹窗
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.getElementById('modal-overlay').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeModal();
+});
+</script>
+{% endblock %}

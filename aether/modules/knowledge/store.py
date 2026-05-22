@@ -34,7 +34,7 @@ class KnowledgeStore:
 
     def __init__(self) -> None:
         self._db_path = DB_PATH
-        self._bm25: BM25Okapi | None = None
+        self._bm25: BM25Plus | None = None
         self._chunk_data: list[dict] = []  # BM25 对应的块数据
         self._ensure_db()
 
@@ -143,16 +143,27 @@ class KnowledgeStore:
         return results
 
     def list_documents(self, para_filter: str | None = None) -> list[dict]:
-        """列出文档"""
+        """列出文档（含块数）"""
         conn = self._ensure_db()
         if para_filter:
             rows = conn.execute(
-                "SELECT id, path, title, para_category, created_at FROM documents WHERE para_category = ? ORDER BY created_at DESC",
+                """SELECT d.id, d.path, d.title, d.para_category, d.created_at,
+                          COUNT(c.id) as chunk_count
+                   FROM documents d
+                   LEFT JOIN chunks c ON c.doc_id = d.id
+                   WHERE d.para_category = ?
+                   GROUP BY d.id
+                   ORDER BY d.created_at DESC""",
                 (para_filter,),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT id, path, title, para_category, created_at FROM documents ORDER BY created_at DESC",
+                """SELECT d.id, d.path, d.title, d.para_category, d.created_at,
+                          COUNT(c.id) as chunk_count
+                   FROM documents d
+                   LEFT JOIN chunks c ON c.doc_id = d.id
+                   GROUP BY d.id
+                   ORDER BY d.created_at DESC""",
             ).fetchall()
         conn.close()
         return [dict(r) for r in rows]
@@ -175,6 +186,33 @@ class KnowledgeStore:
             logger.info(f"文档 {doc_id} 已移至 {new_para}")
             return True
         return False
+
+    def get_document_chunks(self, doc_id: int) -> dict | None:
+        """获取文档及其所有文本块"""
+        conn = self._ensure_db()
+        doc = conn.execute(
+            "SELECT id, path, title, para_category, created_at FROM documents WHERE id = ?",
+            (doc_id,),
+        ).fetchone()
+        if not doc:
+            conn.close()
+            return None
+
+        chunks = conn.execute(
+            "SELECT content, chunk_index FROM chunks WHERE doc_id = ? ORDER BY chunk_index",
+            (doc_id,),
+        ).fetchall()
+        conn.close()
+
+        return {
+            "id": doc["id"],
+            "title": doc["title"],
+            "path": doc["path"],
+            "para_category": doc["para_category"],
+            "created_at": doc["created_at"],
+            "chunks": [{"content": c["content"], "index": c["chunk_index"]} for c in chunks],
+            "full_content": "\n\n".join(c["content"] for c in chunks),
+        }
 
     def delete_document(self, doc_id: int) -> bool:
         """删除文档及其所有块"""

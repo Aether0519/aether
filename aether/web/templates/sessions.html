@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}会话历史 - Aether{% endblock %}
+
+{% block head %}
+<style>
+    .session-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .session-table th {
+        text-align: left;
+        padding: 10px 12px;
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--text-2);
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        border-bottom: 1px solid var(--border);
+    }
+    .session-table td {
+        padding: 12px;
+        font-size: 13px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+    }
+    .session-table tr { cursor: pointer; transition: all 0.2s; }
+    .session-table tr:hover td { color: var(--text-0); }
+    .session-table .title-cell {
+        font-weight: 400;
+        max-width: 400px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .session-table .actions-cell { text-align: right; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>会话</h2>
+        <span class="muted">{{ sessions|length }} 个会话</span>
+    </div>
+    {% if sessions %}
+    <div style="border:1px solid var(--border); border-radius:var(--radius); overflow:hidden;">
+        <table class="session-table">
+            <thead>
+                <tr>
+                    <th>会话</th>
+                    <th>Agent</th>
+                    <th>消息数</th>
+                    <th>最后活跃</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr onclick="location.href='/chat?session={{ s.session_id }}'">
+                    <td class="title-cell">{{ s.first_message[:60] or '(空会话)' }}</td>
+                    <td><span class="tag">{{ s.agent_name }}</span></td>
+                    <td><span class="muted">{{ s.message_count }}</span></td>
+                    <td><span class="muted">{{ s.last_message_at[:16] }}</span></td>
+                    <td class="actions-cell">
+                        <button class="btn btn-ghost" onclick="event.stopPropagation();location.href='/chat?session={{ s.session_id }}'" style="padding:4px 10px;font-size:12px;">恢复</button>
+                        <button class="btn btn-ghost btn-danger" onclick="event.stopPropagation();deleteSession('{{ s.session_id }}')" style="padding:4px 10px;font-size:12px;">删除</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">&#8634;</div>
+        <div class="title">暂无历史会话</div>
+        <div class="desc">开始一段新对话吧</div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+async function deleteSession(sid) {
+    if (!confirm('确定删除此会话？')) return;
+    await fetch(`/api/chat/delete/${sid}`, {method: 'POST'});
+    location.reload();
+}
+</script>
+{% endblock %}

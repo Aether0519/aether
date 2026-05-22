@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}复盘 — Aether{% endblock %}
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>复盘</h2>
+        <div style="display:flex; gap:8px;">
+            <button class="btn" onclick="generateReview()">生成复盘</button>
+            <button class="btn btn-primary" onclick="generateSuggestions()">优化建议</button>
+        </div>
+    </div>
+
+    <!-- LLM 输出区域 -->
+    <div id="llm-output" style="display:none; margin-bottom:32px; padding:20px; border:1px solid var(--border); border-radius:var(--radius); white-space:pre-wrap; line-height:1.8; font-size:14px;"></div>
+
+    <!-- 概览卡片 -->
+    {% set total_cmds = cmd_stats | sum(attribute='count') if cmd_stats else 0 %}
+    {% set total_features = feature_stats | sum(attribute='count') if feature_stats else 0 %}
+    {% set total_errors = error_stats | sum(attribute='count') if error_stats else 0 %}
+    {% set total_searches = search_stats.get('total', 0) %}
+    {% set total_tokens = token_summary.get('total', 0) %}
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:32px;">
+        <div style="background:var(--bg-0); padding:20px; text-align:center;">
+            <div style="font-size:28px; font-weight:300;">{{ total_cmds }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px; letter-spacing:0.5px; text-transform:uppercase;">命令</div>
+        </div>
+        <div style="background:var(--bg-0); padding:20px; text-align:center;">
+            <div style="font-size:28px; font-weight:300;">{{ total_features }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px; letter-spacing:0.5px; text-transform:uppercase;">功能</div>
+        </div>
+        <div style="background:var(--bg-0); padding:20px; text-align:center;">
+            <div style="font-size:28px; font-weight:300;">{{ total_searches }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px; letter-spacing:0.5px; text-transform:uppercase;">搜索</div>
+        </div>
+        <div style="background:var(--bg-0); padding:20px; text-align:center;">
+            <div style="font-size:28px; font-weight:300; color:{% if total_errors > 0 %}var(--error){% endif %};">{{ total_errors }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px; letter-spacing:0.5px; text-transform:uppercase;">错误</div>
+        </div>
+        <div style="background:var(--bg-0); padding:20px; text-align:center;">
+            <div style="font-size:28px; font-weight:300;">{{ "{:,}".format(total_tokens) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px; letter-spacing:0.5px; text-transform:uppercase;">Token</div>
+        </div>
+        <div style="background:var(--bg-0); padding:20px; text-align:center;">
+            <div style="font-size:28px; font-weight:300;">{{ token_summary.get('requests', 0) }}</div>
+            <div style="font-size:11px; color:var(--text-2); margin-top:4px; letter-spacing:0.5px; text-transform:uppercase;">请求</div>
+        </div>
+    </div>
+
+    <!-- 每日活动量 -->
+    {% if daily_activity %}
+    <div style="margin-bottom:32px;">
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">每日活动</h3>
+        <div style="border:1px solid var(--border); border-radius:var(--radius); padding:20px;">
+            {% set max_total = daily_activity | map(attribute='total') | max if daily_activity else 1 %}
+            {% for d in daily_activity %}
+            <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+                <span style="font-size:12px; color:var(--text-2); min-width:60px; font-variant-numeric:tabular-nums;">{{ d.date[5:] }}</span>
+                <div style="flex:1; display:flex; gap:1px; height:16px;">
+                    {% set cmd_w = (d.commands / max_total * 100) if max_total > 0 else 0 %}
+                    {% set feat_w = (d.features / max_total * 100) if max_total > 0 else 0 %}
+                    {% set search_w = (d.searches / max_total * 100) if max_total > 0 else 0 %}
+                    {% set err_w = (d.errors / max_total * 100) if max_total > 0 else 0 %}
+                    {% if cmd_w > 0 %}<div style="width:{{ cmd_w }}%; background:var(--accent); opacity:0.6;" title="命令: {{ d.commands }}"></div>{% endif %}
+                    {% if feat_w > 0 %}<div style="width:{{ feat_w }}%; background:var(--accent2); opacity:0.6;" title="功能: {{ d.features }}"></div>{% endif %}
+                    {% if search_w > 0 %}<div style="width:{{ search_w }}%; background:#eab308; opacity:0.6;" title="搜索: {{ d.searches }}"></div>{% endif %}
+                    {% if err_w > 0 %}<div style="width:{{ err_w }}%; background:var(--error); opacity:0.6;" title="错误: {{ d.errors }}"></div>{% endif %}
+                </div>
+                <span style="font-size:12px; color:var(--text-2); min-width:30px; text-align:right; font-variant-numeric:tabular-nums;">{{ d.total }}</span>
+            </div>
+            {% endfor %}
+            <div style="display:flex; gap:16px; margin-top:16px; font-size:11px; color:var(--text-2); letter-spacing:0.3px;">
+                <span><span style="display:inline-block; width:8px; height:8px; background:var(--accent); opacity:0.6; margin-right:4px;"></span>命令</span>
+                <span><span style="display:inline-block; width:8px; height:8px; background:var(--accent2); opacity:0.6; margin-right:4px;"></span>功能</span>
+                <span><span style="display:inline-block; width:8px; height:8px; background:#eab308; opacity:0.6; margin-right:4px;"></span>搜索</span>
+                <span><span style="display:inline-block; width:8px; height:8px; background:var(--error); opacity:0.6; margin-right:4px;"></span>错误</span>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; margin-bottom:32px;">
+        <!-- 命令使用排行 -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">命令排行</h3>
+            {% if cmd_stats %}
+                {% set max_cmd = cmd_stats[0].count if cmd_stats else 1 %}
+                {% for c in cmd_stats[:8] %}
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                    <span style="font-size:12px; color:var(--text-2); min-width:100px;">{{ c.name }}</span>
+                    <div style="flex:1; height:2px; background:var(--border); overflow:hidden;">
+                        <div style="height:100%; width:{{ (c.count / max_cmd * 100) if max_cmd > 0 else 0 }}%; background:var(--accent); opacity:0.6;"></div>
+                    </div>
+                    <span style="font-size:12px; color:var(--text-2); min-width:30px; text-align:right; font-variant-numeric:tabular-nums;">{{ c.count }}</span>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div style="color:var(--text-2); font-size:13px; text-align:center; padding:20px;">暂无数据</div>
+            {% endif %}
+        </div>
+
+        <!-- Token 消耗分布 -->
+        <div style="background:var(--bg-0); padding:20px;">
+            <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">Token 分布</h3>
+            {% if token_summary.get('by_agent') %}
+                {% set max_token = token_summary.by_agent[0].tokens if token_summary.by_agent else 1 %}
+                {% for a in token_summary.by_agent[:8] %}
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                    <span style="font-size:12px; color:var(--text-2); min-width:100px;">{{ a.name }}</span>
+                    <div style="flex:1; height:2px; background:var(--border); overflow:hidden;">
+                        <div style="height:100%; width:{{ (a.tokens / max_token * 100) if max_token > 0 else 0 }}%; background:var(--accent2); opacity:0.6;"></div>
+                    </div>
+                    <span style="font-size:12px; color:var(--text-2); min-width:60px; text-align:right; font-variant-numeric:tabular-nums;">{{ "{:,}".format(a.tokens) }}</span>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div style="color:var(--text-2); font-size:13px; text-align:center; padding:20px;">暂无数据</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 错误记录 -->
+    {% if error_stats %}
+    <div style="margin-bottom:32px;">
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">错误</h3>
+        <div style="border:1px solid var(--border); border-radius:var(--radius); overflow:hidden;">
+            {% for e in error_stats[:5] %}
+            <div style="display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border);">
+                <span style="color:var(--error); font-size:13px; min-width:80px;">{{ e.name }}</span>
+                <span style="flex:1; font-size:12px; color:var(--text-2);">{{ e.detail[:60] }}</span>
+                <span style="font-size:12px; color:var(--text-2); font-variant-numeric:tabular-nums;">{{ e.count }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 热门搜索 -->
+    {% if search_stats.get('top_queries') %}
+    <div>
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">热门搜索</h3>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            {% for q in search_stats.top_queries %}
+            <span style="padding:6px 14px; border:1px solid var(--border); border-radius:var(--radius-xs); font-size:12px; color:var(--text-1);">
+                {{ q.name }} <span style="color:var(--text-2);">&times;{{ q.count }}</span>
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+async function generateReview() {
+    const output = document.getElementById('llm-output');
+    output.style.display = 'block';
+    output.textContent = '正在生成复盘报告...';
+
+    const res = await fetch('/api/review/generate', {method: 'POST'});
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let content = '';
+    let currentEvent = '';
+
+    while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, {stream: true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+            if (line.startsWith('event: ')) {
+                currentEvent = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
+                const data = line.slice(6);
+                if (currentEvent === 'token' && data) {
+                    content += data + '\n';
+                    output.textContent = content;
+                }
+            }
+        }
+    }
+}
+
+async function generateSuggestions() {
+    const output = document.getElementById('llm-output');
+    output.style.display = 'block';
+    output.textContent = '正在分析使用数据...';
+
+    const res = await fetch('/api/review/suggest', {method: 'POST'});
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let content = '';
+    let currentEvent = '';
+
+    while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, {stream: true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+            if (line.startsWith('event: ')) {
+                currentEvent = line.slice(7).trim();
+            } else if (line.startsWith('data: ')) {
+                const data = line.slice(6);
+                if (currentEvent === 'token' && data) {
+                    content += data + '\n';
+                    output.textContent = content;
+                }
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

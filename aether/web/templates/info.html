@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}信息研判 - Aether{% endblock %}
+
+{% block head %}
+<style>
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    @media (max-width: 900px) { .info-grid { grid-template-columns: 1fr; } }
+
+    .add-feed {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+    }
+    .add-feed input { flex: 1; padding: 8px 12px; border-radius: var(--radius-xs); background: transparent; }
+    .add-feed select { width: 110px; border-radius: var(--radius-xs); }
+
+    .feed-list { display: flex; flex-direction: column; gap: 1px; }
+    .feed-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 16px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        transition: all 0.2s;
+    }
+    .feed-item:hover { border-color: var(--text-2); }
+    .feed-item .info { flex: 1; min-width: 0; }
+    .feed-item .title { font-size: 13px; font-weight: 400; }
+    .feed-item .url { font-size: 11px; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .article-list { display: flex; flex-direction: column; }
+    .article-item {
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border);
+        transition: all 0.15s;
+    }
+    .article-item:last-child { border-bottom: none; }
+    .article-item a { font-size: 13px; font-weight: 500; }
+    .article-item a:hover { color: var(--accent-light); }
+    .article-item .meta { font-size: 11px; color: var(--text-2); margin-top: 3px; }
+
+    .summary-box {
+        background: var(--bg-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        margin-top: 12px;
+        white-space: pre-wrap;
+        line-height: 1.7;
+        font-size: 13px;
+        max-height: 500px;
+        overflow-y: auto;
+        color: var(--text-0);
+    }
+
+    .section-card {
+        background: var(--bg-1);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+    }
+    .section-card h3 {
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .section-card h3 .icon { font-size: 16px; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>信息研判</h2>
+        <span class="muted">{{ articles|length }} 篇文章 &middot; {{ feeds|length }} 个订阅源</span>
+    </div>
+    <div class="info-grid">
+        <div>
+            <div class="section-card">
+                <h3><span class="icon">&#9889;</span> RSS 订阅源</h3>
+                <div class="add-feed">
+                    <input type="text" id="feedUrl" placeholder="输入 RSS URL...">
+                    <select id="feedCategory">
+                        <option value="tech">tech</option>
+                        <option value="finance">finance</option>
+                        <option value="industry">industry</option>
+                        <option value="general">general</option>
+                    </select>
+                    <button class="btn btn-primary" onclick="addFeed()">添加</button>
+                </div>
+                <div class="feed-list" id="feedList">
+                    {% for f in feeds %}
+                    <div class="feed-item" id="feed-{{ f.id }}">
+                        <div class="info">
+                            <div class="title">{{ f.title }}</div>
+                            <div class="url">{{ f.url }}</div>
+                        </div>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                            <span class="tag">{{ f.category }}</span>
+                            <button class="btn btn-ghost btn-danger" onclick="removeFeed({{ f.id }})" style="padding:4px 8px;font-size:11px;">删除</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% if not feeds %}
+                    <div class="empty-state" style="padding:20px;">
+                        <div class="title">暂无订阅源</div>
+                        <div class="desc">添加 RSS URL 开始订阅</div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-card" style="margin-bottom:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                    <h3 style="margin:0;"><span class="icon">&#9998;</span> 文章列表</h3>
+                    <button class="btn btn-primary" onclick="fetchArticles(this)">抓取最新</button>
+                </div>
+                <div class="article-list">
+                    {% for a in articles %}
+                    <div class="article-item">
+                        <a href="{{ a.url }}" target="_blank">{{ a.title }}</a>
+                        <div class="meta">{{ a.published_at[:20] if a.published_at else '' }}</div>
+                    </div>
+                    {% endfor %}
+                    {% if not articles %}
+                    <div class="empty-state" style="padding:20px;">
+                        <div class="title">暂无文章</div>
+                        <div class="desc">点击"抓取最新"获取内容</div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="section-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                    <h3 style="margin:0;"><span class="icon">&#9889;</span> 今日摘要</h3>
+                    <button class="btn btn-primary" onclick="generateSummary()">生成摘要</button>
+                </div>
+                <div id="summaryBox" class="summary-box" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function addFeed() {
+    const url = document.getElementById('feedUrl').value.trim();
+    const category = document.getElementById('feedCategory').value;
+    if (!url) return;
+
+    const resp = await fetch('/api/info/add', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({url, category}),
+    });
+    const data = await resp.json();
+    if (data.success) {
+        location.reload();
+    } else {
+        alert('添加失败: ' + (data.error || '未知错误'));
+    }
+}
+
+async function removeFeed(id) {
+    if (!confirm('确定删除此订阅源？')) return;
+    await fetch(`/api/info/remove/${id}`, {method: 'POST'});
+    document.getElementById(`feed-${id}`).remove();
+}
+
+async function fetchArticles(btn) {
+    btn.textContent = '抓取中...';
+    btn.disabled = true;
+    try {
+        const resp = await fetch('/api/info/refresh', {method: 'POST'});
+        const data = await resp.json();
+        if (data.success) {
+            location.reload();
+        } else {
+            btn.textContent = '抓取最新';
+            btn.disabled = false;
+            alert('刷新失败');
+        }
+    } catch (e) {
+        btn.textContent = '抓取最新';
+        btn.disabled = false;
+        alert('刷新失败: ' + e.message);
+    }
+}
+
+async function generateSummary() {
+    const box = document.getElementById('summaryBox');
+    box.style.display = 'block';
+    box.textContent = '正在生成摘要...';
+
+    const resp = await fetch('/api/info/summary', {method: 'POST'});
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    box.textContent = '';
+
+    while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, {stream: true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+            if (line.startsWith('event: ')) {
+                var eventType = line.slice(7).trim();
+            } else if (line.startsWith('data: ') && eventType === 'token') {
+                box.textContent += line.slice(6);
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

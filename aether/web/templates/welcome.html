@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aether - 以太全域主脑中枢</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+        background: #0a0a0f;
+        color: #e0e0e0;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+        overflow: hidden;
+        height: 100vh;
+        width: 100vw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: default;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* === Particle field === */
+    .particles {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+    }
+    .particle {
+        position: absolute;
+        width: 2px;
+        height: 2px;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 50%;
+        animation: drift linear infinite;
+    }
+    @keyframes drift {
+        0% { transform: translateY(100vh) translateX(0); opacity: 0; }
+        10% { opacity: 1; }
+        90% { opacity: 1; }
+        100% { transform: translateY(-10vh) translateX(80px); opacity: 0; }
+    }
+
+    /* === Matrix rain === */
+    .matrix-rain {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        opacity: 0.04;
+    }
+    .matrix-col {
+        position: absolute;
+        top: -100%;
+        font-family: 'Courier New', monospace;
+        font-size: 14px;
+        color: #00ff88;
+        writing-mode: vertical-rl;
+        white-space: nowrap;
+        animation: rain linear infinite;
+        letter-spacing: 2px;
+    }
+    @keyframes rain {
+        0% { transform: translateY(-100%); }
+        100% { transform: translateY(200vh); }
+    }
+
+    /* === Scanline === */
+    .scanline {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+            0deg,
+            transparent,
+            transparent 2px,
+            rgba(255, 255, 255, 0.008) 2px,
+            rgba(255, 255, 255, 0.008) 4px
+        );
+    }
+    .scanline::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.06) 50%, transparent 100%);
+        animation: scanMove 8s linear infinite;
+    }
+    @keyframes scanMove {
+        0% { top: -3px; }
+        100% { top: 100vh; }
+    }
+
+    /* === Center content === */
+    .center {
+        position: relative;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 40px;
+    }
+
+    /* === Black hole logo === */
+    .bh-container {
+        width: 140px;
+        height: 140px;
+        position: relative;
+        animation: breathe 4s ease-in-out infinite;
+    }
+    @keyframes breathe {
+        0%, 100% { transform: scale(1); filter: brightness(1); }
+        50% { transform: scale(1.06); filter: brightness(1.15); }
+    }
+    .bh-core {
+        position: absolute;
+        inset: 30px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #000 30%, #0a0a0f 100%);
+        z-index: 2;
+    }
+    .bh-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 2px solid transparent;
+        border-top-color: rgba(255,255,255,0.15);
+        border-right-color: rgba(255,255,255,0.08);
+        animation: spin 3s linear infinite;
+        z-index: 1;
+    }
+    .bh-ring:nth-child(2) {
+        inset: 8px;
+        border-top-color: rgba(255,255,255,0.1);
+        animation-duration: 5s;
+        animation-direction: reverse;
+    }
+    .bh-ring:nth-child(3) {
+        inset: 16px;
+        border-top-color: rgba(255,255,255,0.06);
+        animation-duration: 7s;
+    }
+    .bh-glow {
+        position: absolute;
+        inset: -20px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(100,120,255,0.08) 0%, transparent 70%);
+        z-index: 0;
+        animation: glowPulse 4s ease-in-out infinite;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    @keyframes glowPulse {
+        0%, 100% { opacity: 0.6; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.1); }
+    }
+
+    /* === Title === */
+    .title-block {
+        text-align: center;
+    }
+    .title {
+        font-size: 48px;
+        font-weight: 200;
+        letter-spacing: 24px;
+        text-transform: uppercase;
+        color: #fff;
+        overflow: hidden;
+        white-space: nowrap;
+        border-right: 2px solid rgba(255,255,255,0.6);
+        width: 0;
+        animation: typewriter 1.5s steps(6, end) 1s forwards, blink 0.6s step-end infinite;
+    }
+    @keyframes typewriter {
+        to { width: calc(6ch + 120px); }
+    }
+    @keyframes blink {
+        50% { border-color: transparent; }
+    }
+    .subtitle {
+        font-size: 13px;
+        letter-spacing: 8px;
+        color: rgba(255,255,255,0.25);
+        margin-top: 16px;
+        opacity: 0;
+        animation: fadeUp 1s ease 2.5s forwards;
+    }
+    @keyframes fadeUp {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* === Enter button === */
+    .enter-btn {
+        display: inline-block;
+        padding: 14px 48px;
+        border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 2px;
+        color: rgba(255,255,255,0.5);
+        font-size: 12px;
+        letter-spacing: 6px;
+        text-transform: uppercase;
+        text-decoration: none;
+        cursor: pointer;
+        transition: all 0.4s ease;
+        opacity: 0;
+        animation: fadeUp 1s ease 3.2s forwards;
+        position: relative;
+        background: transparent;
+    }
+    .enter-btn::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: 2px;
+        background: linear-gradient(135deg, rgba(100,120,255,0.15), transparent, rgba(100,120,255,0.1));
+        z-index: -1;
+        animation: borderGlow 3s ease-in-out infinite;
+    }
+    @keyframes borderGlow {
+        0%, 100% { opacity: 0.3; }
+        50% { opacity: 0.8; }
+    }
+    .enter-btn:hover {
+        border-color: rgba(255,255,255,0.3);
+        color: rgba(255,255,255,0.9);
+        letter-spacing: 10px;
+        padding: 14px 56px;
+        background: rgba(255,255,255,0.03);
+    }
+
+    /* === Corner decorations === */
+    .corner {
+        position: fixed;
+        z-index: 10;
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: rgba(255,255,255,0.1);
+        font-family: 'Courier New', monospace;
+    }
+    .corner-tl { top: 24px; left: 24px; }
+    .corner-tr { top: 24px; right: 24px; text-align: right; }
+    .corner-bl { bottom: 24px; left: 24px; }
+    .corner-br { bottom: 24px; right: 24px; text-align: right; }
+
+    /* === Vignette === */
+    .vignette {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%);
+    }
+
+    /* === Transition overlay === */
+    .transition-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 999;
+        pointer-events: none;
+        background: #0a0a0f;
+        opacity: 0;
+    }
+    .transition-overlay.active {
+        animation: warpOut 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    @keyframes warpOut {
+        0% { opacity: 0; }
+        40% { opacity: 1; }
+        100% { opacity: 1; }
+    }
+    .center.warping .bh-container {
+        animation: bhZoom 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+    }
+    .center.warping .title-block,
+    .center.warping .enter-btn {
+        animation: contentFade 0.3s ease forwards !important;
+        opacity: 1 !important;
+    }
+    @keyframes bhZoom {
+        0% { transform: scale(1); filter: brightness(1); }
+        50% { transform: scale(2.5); filter: brightness(2); }
+        100% { transform: scale(20); filter: brightness(3); opacity: 0; }
+    }
+    @keyframes contentFade {
+        to { opacity: 0; transform: scale(0.95); }
+    }
+
+    /* === Grid overlay === */
+    .grid-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background-image:
+            linear-gradient(rgba(255,255,255,0.01) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(255,255,255,0.01) 1px, transparent 1px);
+        background-size: 60px 60px;
+    }
+</style>
+</head>
+<body>
+
+<!-- Background layers -->
+<div class="grid-overlay"></div>
+<div class="particles" id="particles"></div>
+<div class="matrix-rain" id="matrixRain"></div>
+<div class="vignette"></div>
+<div class="scanline"></div>
+
+<!-- Transition overlay -->
+<div class="transition-overlay" id="transitionOverlay"></div>
+
+<!-- Corner info -->
+<div class="corner corner-tl">AETHER v0.1.0</div>
+<div class="corner corner-tr" id="clock"></div>
+<div class="corner corner-bl">MASTER BRAIN NEXUS</div>
+<div class="corner corner-br">SYS: ONLINE</div>
+
+<!-- Center content -->
+<div class="center">
+    <div class="bh-container">
+        <div class="bh-glow"></div>
+        <div class="bh-ring"></div>
+        <div class="bh-ring"></div>
+        <div class="bh-ring"></div>
+        <div class="bh-core"></div>
+    </div>
+
+    <div class="title-block">
+        <div class="title">AETHER</div>
+        <div class="subtitle">以太全域主脑中枢</div>
+    </div>
+
+    <a href="/chat" class="enter-btn" id="enterBtn" onclick="event.preventDefault();enterApp()">ENTER</a>
+</div>
+
+<script>
+// Generate particles
+(function() {
+    const container = document.getElementById('particles');
+    const count = 60;
+    for (let i = 0; i < count; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        const x = Math.random() * 100;
+        const dur = 15 + Math.random() * 25;
+        const delay = Math.random() * dur;
+        const size = 1 + Math.random() * 2;
+        p.style.cssText = `left:${x}%;animation-duration:${dur}s;animation-delay:-${delay}s;width:${size}px;height:${size}px;opacity:${0.1 + Math.random() * 0.2}`;
+        container.appendChild(p);
+    }
+})();
+
+// Generate matrix rain
+(function() {
+    const container = document.getElementById('matrixRain');
+    const chars = '01アイウエオカキクケコ';
+    const cols = Math.floor(window.innerWidth / 30);
+    for (let i = 0; i < cols; i++) {
+        const col = document.createElement('div');
+        col.className = 'matrix-col';
+        col.style.left = (i * 30 + Math.random() * 10) + 'px';
+        const len = 8 + Math.floor(Math.random() * 15);
+        let text = '';
+        for (let j = 0; j < len; j++) {
+            text += chars[Math.floor(Math.random() * chars.length)];
+        }
+        col.textContent = text;
+        col.style.animationDuration = (8 + Math.random() * 12) + 's';
+        col.style.animationDelay = -(Math.random() * 20) + 's';
+        col.style.fontSize = (12 + Math.random() * 4) + 'px';
+        container.appendChild(col);
+    }
+})();
+
+// Clock
+function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const s = String(now.getSeconds()).padStart(2, '0');
+    document.getElementById('clock').textContent = `${h}:${m}:${s}`;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// Enter app with transition
+function enterApp() {
+    const center = document.querySelector('.center');
+    const overlay = document.getElementById('transitionOverlay');
+    center.classList.add('warping');
+    overlay.classList.add('active');
+    setTimeout(() => { window.location.href = '/chat'; }, 750);
+}
+
+// Keyboard shortcut
+document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') enterApp();
+});
+</script>
+</body>
+</html>

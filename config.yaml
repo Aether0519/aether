@@ -26,3 +26,14 @@ logging:
   level: "INFO"
   rotation: "10 MB"
   retention: "30 days"
+
+notify:
+  feishu_webhook_url: ""  # 填入飞书 Webhook URL
+
+email:
+  imap_host: "imap.qq.com"
+  imap_port: 993
+  username: ""  # 填入邮箱地址
+  password: ""  # 填入授权码
+  use_ssl: true
+  check_interval: 300  # 秒

@@ -28,13 +28,18 @@ class BaseAgent(ABC):
     system_prompt: str = ""
     max_history: int = 20
 
-    def __init__(self, llm: LLMProvider) -> None:
+    def __init__(self, llm: LLMProvider, session_id: str | None = None) -> None:
         self.llm = llm
         self.history: list[Message] = []
-        self._session_id: str = datetime.now().strftime("%Y%m%d_%H%M%S")
         self._db_path: Path = AETHER_HOME / "data" / "db" / "conversations.db"
         self._tool_registry = ToolRegistry()
         self._tool_executor = ToolExecutor(self._tool_registry)
+
+        if session_id:
+            self._session_id = session_id
+            self._restore_history()
+        else:
+            self._session_id = datetime.now().strftime("%Y%m%d_%H%M%S")
 
     # === 工具注册 ===
 
@@ -119,37 +124,24 @@ class BaseAgent(ABC):
         messages = self._build_messages_with_tools(user_input)
 
         for round_num in range(MAX_TOOL_ROUNDS):
-            # 非流式调用（检测工具调用）
-            response = await self.llm.chat(messages)
-            self._record_usage(response)
-            content = response.content
+            # 流式调用，同时收集完整响应用于工具检测
+            full_content = ""
+            async for chunk in self.llm.chat_stream(messages):
+                full_content += chunk
+                yield chunk
+            self._estimate_usage(messages, full_content)
 
-            tool_call = self._tool_executor.parse_tool_call(content)
+            tool_call = self._tool_executor.parse_tool_call(full_content)
             if not tool_call:
-                # 没有工具调用，说明是最终回答
-                # 如果是第一轮且没有工具调用，直接流式重新生成
-                if round_num == 0:
-                    # 流式重新生成
-                    full_response = ""
-                    async for chunk in self.llm.chat_stream(messages):
-                        full_response += chunk
-                        yield chunk
-                    self._append_history("user", user_input)
-                    self._append_history("assistant", full_response)
-                    self._estimate_usage(messages, full_response)
-                    return
-
-                # 后续轮次，直接输出
-                yield content
                 self._append_history("user", user_input)
-                self._append_history("assistant", content)
+                self._append_history("assistant", full_content)
                 return
 
             # 有工具调用
             logger.info(f"[{self.name}] 检测到工具调用: {tool_call.name}")
             result = await self._tool_executor.execute(tool_call)
 
-            messages.append(Message(role="assistant", content=content))
+            messages.append(Message(role="assistant", content=full_content))
             messages.append(Message(role="user", content=(
                 f"工具 {tool_call.name} 返回结果:\n{result.output}\n\n"
                 "请根据工具返回的结果继续回答用户的问题。"
@@ -248,6 +240,13 @@ class BaseAgent(ABC):
             return [Message(role=r[0], content=r[1]) for r in reversed(rows)]
         except Exception:
             return []
+
+    def _restore_history(self) -> None:
+        """从数据库恢复会话历史到内存"""
+        messages = self.load_history(limit=self.max_history)
+        if messages:
+            self.history = messages
+            logger.info(f"[{self.name}] 已恢复会话 {self._session_id}，加载 {len(messages)} 条消息")
 
     def reset(self) -> None:
         self.history.clear()

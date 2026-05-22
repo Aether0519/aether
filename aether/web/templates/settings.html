@@ -1,0 +1,416 @@
+{% extends "base.html" %}
+{% block title %}设置 - Aether{% endblock %}
+
+{% block head %}
+<style>
+    .provider-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 1px;
+        background: var(--border);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        margin-bottom: 32px;
+    }
+    .provider-card {
+        background: var(--bg-0);
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        transition: all 0.2s;
+    }
+    .provider-card:hover { background: var(--bg-2); }
+    .provider-card.active {
+        border-left: 3px solid var(--accent);
+        background: var(--accent-glow);
+    }
+    .provider-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+    }
+    .provider-name {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--text-0);
+    }
+    .provider-badge {
+        font-size: 10px;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #fff;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+    }
+    .provider-info {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--text-2);
+    }
+    .provider-info .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    .provider-info .label {
+        color: var(--text-2);
+        min-width: 60px;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .provider-info .value {
+        color: var(--text-1);
+        font-family: 'SF Mono', 'Fira Code', monospace;
+        font-size: 12px;
+    }
+    .provider-actions {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .provider-actions .btn { font-size: 11px; padding: 5px 10px; }
+
+    /* Add/Edit form */
+    .form-card {
+        background: var(--bg-1);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 32px;
+        margin-bottom: 32px;
+    }
+    .form-card h3 {
+        font-size: 16px;
+        font-weight: 500;
+        margin-bottom: 24px;
+        color: var(--text-0);
+    }
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+    }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-group label {
+        font-size: 11px;
+        color: var(--text-2);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .form-group input {
+        padding: 10px 14px;
+        background: var(--bg-0);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        font-size: 13px;
+        color: var(--text-0);
+        font-family: inherit;
+        transition: border-color 0.2s;
+    }
+    .form-group input:focus { border-color: var(--accent); outline: none; }
+    .form-group input::placeholder { color: var(--text-2); }
+    .form-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 24px;
+        justify-content: flex-end;
+    }
+
+    /* Status message */
+    .status-msg {
+        padding: 12px 16px;
+        border-radius: var(--radius-xs);
+        font-size: 13px;
+        margin-bottom: 16px;
+        display: none;
+    }
+    .status-msg.success { display: block; background: rgba(34,197,94,0.1); color: var(--success); border: 1px solid rgba(34,197,94,0.2); }
+    .status-msg.error { display: block; background: rgba(239,68,68,0.1); color: var(--error); border: 1px solid rgba(239,68,68,0.2); }
+
+    /* Preset buttons */
+    .preset-grid {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+        flex-wrap: wrap;
+    }
+    .preset-btn {
+        padding: 8px 16px;
+        background: var(--bg-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-xs);
+        color: var(--text-1);
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .preset-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-glow);
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--text-2);
+    }
+    .empty-state .icon { font-size: 32px; margin-bottom: 16px; opacity: 0.3; }
+    .empty-state .title { font-size: 14px; color: var(--text-1); margin-bottom: 8px; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>模型设置</h2>
+        <span class="tag">{{ providers|length }} 个 Provider</span>
+    </div>
+
+    <div id="statusMsg" class="status-msg"></div>
+
+    <!-- Provider list -->
+    {% if providers %}
+    <div class="provider-grid">
+        {% for p in providers %}
+        <div class="provider-card {% if p.is_active %}active{% endif %}" id="provider-{{ p.id }}">
+            <div class="provider-header">
+                <div class="provider-name">{{ p.name }}</div>
+                {% if p.is_active %}
+                <span class="provider-badge">当前使用</span>
+                {% endif %}
+            </div>
+            <div class="provider-info">
+                <div class="row">
+                    <span class="label">模型</span>
+                    <span class="value">{{ p.model }}</span>
+                </div>
+                <div class="row">
+                    <span class="label">API</span>
+                    <span class="value">{{ p.api_base }}</span>
+                </div>
+                <div class="row">
+                    <span class="label">Key</span>
+                    <span class="value">{{ p.api_key[:8] }}***</span>
+                </div>
+            </div>
+            <div class="provider-actions">
+                {% if not p.is_active %}
+                <button class="btn" onclick="activateProvider({{ p.id }})">设为默认</button>
+                {% endif %}
+                <button class="btn" onclick="testProvider({{ p.id }}, this)">测试连接</button>
+                <button class="btn" onclick="editProvider({{ p.id }})">编辑</button>
+                {% if not p.is_active %}
+                <button class="btn btn-danger" onclick="deleteProvider({{ p.id }})">删除</button>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">&#9881;</div>
+        <div class="title">暂无配置</div>
+    </div>
+    {% endif %}
+
+    <!-- Quick presets -->
+    <div class="section-header" style="margin-bottom:16px;">
+        <h3 style="font-size:14px;font-weight:500;">快速添加</h3>
+    </div>
+    <div class="preset-grid">
+        <button class="preset-btn" onclick="applyPreset('mimo')">MiMo</button>
+        <button class="preset-btn" onclick="applyPreset('deepseek')">DeepSeek</button>
+        <button class="preset-btn" onclick="applyPreset('qwen')">通义千问</button>
+        <button class="preset-btn" onclick="applyPreset('glm')">智谱 GLM</button>
+        <button class="preset-btn" onclick="applyPreset('openai')">OpenAI</button>
+        <button class="preset-btn" onclick="applyPreset('custom')" style="border-style:dashed;">自定义</button>
+    </div>
+
+    <!-- Add/Edit form -->
+    <div class="form-card" id="formCard">
+        <h3 id="formTitle">添加 Provider</h3>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>名称</label>
+                <input type="text" id="fName" placeholder="如 DeepSeek">
+            </div>
+            <div class="form-group">
+                <label>模型</label>
+                <input type="text" id="fModel" placeholder="如 deepseek-chat">
+            </div>
+            <div class="form-group full">
+                <label>API Base URL</label>
+                <input type="text" id="fBase" placeholder="https://api.deepseek.com/v1">
+            </div>
+            <div class="form-group full">
+                <label>API Key</label>
+                <input type="password" id="fKey" placeholder="sk-...">
+            </div>
+        </div>
+        <div class="form-actions">
+            <button class="btn" onclick="resetForm()">取消</button>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);cursor:pointer;">
+                <input type="checkbox" id="fSetActive"> 设为默认
+            </label>
+            <button class="btn btn-primary" onclick="saveProvider()">保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const PRESETS = {
+    mimo: { name: 'MiMo', base: 'https://token-plan-cn.xiaomimimo.com/v1', model: 'mimo-v2.5-pro' },
+    deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    qwen: { name: '通义千问', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-turbo' },
+    glm: { name: '智谱 GLM', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+    openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    custom: { name: '', base: '', model: '' },
+};
+
+let editingId = null;
+
+function applyPreset(key) {
+    const p = PRESETS[key];
+    document.getElementById('fName').value = p.name;
+    document.getElementById('fBase').value = p.base;
+    document.getElementById('fModel').value = p.model;
+    document.getElementById('fKey').value = '';
+    document.getElementById('fKey').focus();
+    editingId = null;
+    document.getElementById('formTitle').textContent = '添加 Provider';
+}
+
+function editProvider(id) {
+    const card = document.getElementById(`provider-${id}`);
+    const name = card.querySelector('.provider-name').textContent;
+    const rows = card.querySelectorAll('.provider-info .value');
+    document.getElementById('fName').value = name;
+    document.getElementById('fModel').value = rows[0].textContent;
+    document.getElementById('fBase').value = rows[1].textContent;
+    document.getElementById('fKey').value = '';
+    document.getElementById('fKey').placeholder = '留空则不修改';
+    editingId = id;
+    document.getElementById('formTitle').textContent = '编辑 Provider';
+    document.getElementById('formCard').scrollIntoView({ behavior: 'smooth' });
+}
+
+function resetForm() {
+    editingId = null;
+    document.getElementById('fName').value = '';
+    document.getElementById('fModel').value = '';
+    document.getElementById('fBase').value = '';
+    document.getElementById('fKey').value = '';
+    document.getElementById('fKey').placeholder = 'sk-...';
+    document.getElementById('fTitle').textContent = '添加 Provider';
+    document.getElementById('formTitle').textContent = '添加 Provider';
+}
+
+function showStatus(msg, type) {
+    const el = document.getElementById('statusMsg');
+    el.textContent = msg;
+    el.className = `status-msg ${type}`;
+    setTimeout(() => { el.className = 'status-msg'; }, 3000);
+}
+
+async function saveProvider() {
+    const name = document.getElementById('fName').value.trim();
+    const model = document.getElementById('fModel').value.trim();
+    const base = document.getElementById('fBase').value.trim();
+    const key = document.getElementById('fKey').value.trim();
+    const setActive = document.getElementById('fSetActive').checked;
+
+    if (!name || !model || !base) {
+        showStatus('名称、模型、API 地址必填', 'error');
+        return;
+    }
+
+    if (editingId) {
+        // Update
+        const body = { name, model, api_base: base };
+        if (key) body.api_key = key;
+        const resp = await fetch(`/api/settings/provider/${editingId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await resp.json();
+        if (data.success) {
+            showStatus('更新成功', 'success');
+            setTimeout(() => location.reload(), 500);
+        } else {
+            showStatus(data.error || '更新失败', 'error');
+        }
+    } else {
+        // Add
+        if (!key) {
+            showStatus('新 Provider 必须填写 API Key', 'error');
+            return;
+        }
+        const resp = await fetch('/api/settings/provider', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, model, api_base: base, api_key: key, set_active: setActive }),
+        });
+        const data = await resp.json();
+        if (data.success) {
+            showStatus('添加成功', 'success');
+            setTimeout(() => location.reload(), 500);
+        } else {
+            showStatus(data.error || '添加失败', 'error');
+        }
+    }
+}
+
+async function deleteProvider(id) {
+    if (!confirm('确定删除此 Provider？')) return;
+    const resp = await fetch(`/api/settings/provider/${id}`, { method: 'DELETE' });
+    const data = await resp.json();
+    if (data.success) {
+        showStatus('已删除', 'success');
+        setTimeout(() => location.reload(), 500);
+    } else {
+        showStatus(data.error || '删除失败', 'error');
+    }
+}
+
+async function activateProvider(id) {
+    const resp = await fetch(`/api/settings/provider/${id}/activate`, { method: 'POST' });
+    const data = await resp.json();
+    if (data.success) {
+        showStatus('已切换', 'success');
+        setTimeout(() => location.reload(), 500);
+    }
+}
+
+async function testProvider(id, btn) {
+    btn.disabled = true;
+    btn.textContent = '测试中...';
+    try {
+        const resp = await fetch(`/api/settings/provider/${id}/test`, { method: 'POST' });
+        const data = await resp.json();
+        if (data.success) {
+            showStatus(`${data.message} (${data.latency_ms}ms)`, 'success');
+        } else {
+            showStatus(data.message || '连接失败', 'error');
+        }
+    } catch (e) {
+        showStatus('请求失败: ' + e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '测试连接';
+    }
+}
+</script>
+{% endblock %}

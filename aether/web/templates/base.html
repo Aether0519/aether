@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Aether{% endblock %}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        /* 深空靛蓝（默认） */
+        :root, [data-theme="deep"] {
+            --bg-0: #09090b; --bg-1: #111113; --bg-2: #18181b; --bg-3: #1f1f23; --bg-4: #27272a;
+            --border: rgba(255,255,255,0.06); --border-hover: rgba(255,255,255,0.12);
+            --text-0: #fafafa; --text-1: #a1a1aa; --text-2: #71717a;
+            --accent: #6366f1; --accent-light: #818cf8; --accent-glow: rgba(99,102,241,0.15);
+            --accent2: #06b6d4; --success: #22c55e; --error: #ef4444;
+            --radius: 12px; --radius-sm: 8px; --radius-xs: 6px;
+        }
+        /* 极简白 */
+        [data-theme="light"] {
+            --bg-0: #ffffff; --bg-1: #f8f9fa; --bg-2: #ffffff; --bg-3: #f1f3f5; --bg-4: #e9ecef;
+            --border: rgba(0,0,0,0.08); --border-hover: rgba(0,0,0,0.15);
+            --text-0: #111111; --text-1: #495057; --text-2: #868e96;
+            --accent: #2563eb; --accent-light: #3b82f6; --accent-glow: rgba(37,99,235,0.1);
+            --accent2: #0891b2; --success: #16a34a; --error: #dc2626;
+            --radius: 12px; --radius-sm: 8px; --radius-xs: 6px;
+        }
+        /* 赛博霓虹 */
+        [data-theme="neon"] {
+            --bg-0: #0a0a0a; --bg-1: #0d0d12; --bg-2: #12121a; --bg-3: #1a1a2e; --bg-4: #22223a;
+            --border: rgba(0,255,65,0.08); --border-hover: rgba(0,255,65,0.2);
+            --text-0: #e0ffe0; --text-1: #00ff41; --text-2: #00cc33;
+            --accent: #00ff41; --accent-light: #33ff66; --accent-glow: rgba(0,255,65,0.12);
+            --accent2: #bf00ff; --success: #00ff41; --error: #ff0040;
+            --radius: 4px; --radius-sm: 3px; --radius-xs: 2px;
+        }
+        /* 暖色暮光 */
+        [data-theme="warm"] {
+            --bg-0: #1a1410; --bg-1: #201a14; --bg-2: #2d2418; --bg-3: #3a3020; --bg-4: #4a3e2a;
+            --border: rgba(245,158,11,0.1); --border-hover: rgba(245,158,11,0.2);
+            --text-0: #f5e6d3; --text-1: #c4a882; --text-2: #8b7355;
+            --accent: #f59e0b; --accent-light: #fbbf24; --accent-glow: rgba(245,158,11,0.15);
+            --accent2: #ea580c; --success: #22c55e; --error: #ef4444;
+            --radius: 12px; --radius-sm: 8px; --radius-xs: 6px;
+        }
+        /* 多巴胺 */
+        [data-theme="dopamine"] {
+            --bg-0: #1a0a2e; --bg-1: #1e0f35; --bg-2: #2a1545; --bg-3: #351d55; --bg-4: #42266a;
+            --border: rgba(255,100,255,0.12); --border-hover: rgba(255,100,255,0.25);
+            --text-0: #fff0ff; --text-1: #e0b0ff; --text-2: #a070c0;
+            --accent: #ff2d8a; --accent-light: #ff5ca8; --accent-glow: rgba(255,45,138,0.18);
+            --accent2: #00e5ff; --success: #39ff14; --error: #ff3131;
+            --radius: 16px; --radius-sm: 12px; --radius-xs: 8px;
+        }
+        /* 青氧 */
+        [data-theme="cyan"] {
+            --bg-0: #e8f6f5; --bg-1: #f0faf9; --bg-2: #ffffff; --bg-3: #d8eeec; --bg-4: #c0e2df;
+            --border: rgba(0,160,140,0.12); --border-hover: rgba(0,160,140,0.25);
+            --text-0: #0a2e2a; --text-1: #2a6058; --text-2: #5a948c;
+            --accent: #00a896; --accent-light: #00c4b0; --accent-glow: rgba(0,168,150,0.12);
+            --accent2: #1a6b8a; --success: #00a896; --error: #dc2626;
+            --radius: 12px; --radius-sm: 8px; --radius-xs: 6px;
+        }
+        html, body { height: 100%; overflow: hidden; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: var(--bg-0); color: var(--text-0); -webkit-font-smoothing: antialiased;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--bg-4); border-radius: 3px; }
+        a { color: var(--accent-light); text-decoration: none; transition: color 0.2s; }
+        a:hover { color: var(--text-0); }
+
+        /* Top nav — clean */
+        .topnav {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 24px; height: 48px; background: var(--bg-1);
+            border-bottom: 1px solid var(--border); flex-shrink: 0;
+        }
+        .topnav-left { display: flex; align-items: center; gap: 24px; }
+        .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text-0); }
+        .logo-icon {
+            width: 28px; height: 28px; position: relative; display: flex; align-items: center; justify-content: center;
+            animation: logoBreathe 4s ease-in-out infinite;
+        }
+        @keyframes logoBreathe {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.08); filter: brightness(1.2); }
+        }
+        .logo-icon .bh-core {
+            width: 10px; height: 10px; border-radius: 50%; position: absolute; z-index: 2;
+            background: radial-gradient(circle, #000 30%, var(--bg-0) 100%);
+        }
+        .logo-icon .bh-ring {
+            width: 22px; height: 22px; border-radius: 50%; position: absolute; z-index: 1;
+            border: 1.5px solid transparent;
+            border-top-color: rgba(255,255,255,0.25);
+            border-right-color: rgba(255,255,255,0.1);
+            animation: bh-spin 3s linear infinite;
+        }
+        .logo-icon .bh-ring2 {
+            width: 18px; height: 18px; border-radius: 50%; position: absolute; z-index: 1;
+            border: 1px solid transparent;
+            border-top-color: rgba(255,255,255,0.18);
+            border-left-color: rgba(255,255,255,0.06);
+            animation: bh-spin 5s linear infinite reverse;
+        }
+        .logo-icon .bh-glow {
+            width: 28px; height: 28px; border-radius: 50%; position: absolute; z-index: 0;
+            background: radial-gradient(circle, rgba(99,102,241,0.3) 0%, transparent 70%);
+        }
+        @keyframes bh-spin { to { transform: rotate(360deg); } }
+        .logo-text { font-size: 14px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; }
+        .nav-links { display: flex; gap: 2px; }
+        .nav-links a {
+            padding: 6px 14px; border-radius: var(--radius-xs); font-size: 12px;
+            font-weight: 400; color: var(--text-2); transition: all 0.15s; letter-spacing: 0.3px;
+        }
+        .nav-links a:hover { color: var(--text-0); }
+        .nav-links a.active { color: var(--text-0); }
+
+        /* App layout */
+        .app { display: flex; flex-direction: column; height: 100vh; }
+        .page { flex: 1; overflow-y: auto; padding: 32px; max-width: 960px; margin: 0 auto; width: 100%; }
+
+        /* Page header */
+        .page-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 32px;
+        }
+        .page-header h2 { font-size: 20px; font-weight: 400; letter-spacing: -0.3px; }
+
+        /* Buttons — minimal */
+        .btn {
+            padding: 7px 14px; border: 1px solid var(--border); border-radius: var(--radius-xs);
+            background: transparent; color: var(--text-1); cursor: pointer; font-size: 12px;
+            font-weight: 400; font-family: inherit; transition: all 0.2s;
+            display: inline-flex; align-items: center; gap: 6px; letter-spacing: 0.3px;
+        }
+        .btn:hover { color: var(--text-0); border-color: var(--text-2); }
+        .btn-primary {
+            color: var(--accent-light); border-color: var(--accent);
+        }
+        .btn-primary:hover { background: var(--accent-glow); }
+        .btn-ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+        .btn-ghost:hover { color: var(--text-0); }
+        .btn-danger { color: var(--error); border-color: rgba(239,68,68,0.15); }
+        .btn-danger:hover { border-color: var(--error); }
+
+        /* Inputs */
+        input, textarea, select {
+            padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-xs);
+            background: transparent; color: var(--text-0); font-size: 13px; font-family: inherit;
+            outline: none; transition: all 0.2s;
+        }
+        input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+        input::placeholder, textarea::placeholder { color: var(--text-2); }
+
+        /* Cards — transparent */
+        .card {
+            background: transparent; border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 20px; transition: all 0.2s;
+        }
+        .card:hover { border-color: var(--text-2); }
+
+        /* Tags */
+        .tag {
+            display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--radius-xs);
+            font-size: 11px; font-weight: 400; border: 1px solid var(--border); color: var(--text-1);
+            letter-spacing: 0.3px;
+        }
+        .tag-accent { border-color: var(--accent); color: var(--accent-light); }
+
+        .muted { color: var(--text-2); font-size: 12px; }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 2px; padding: 2px; }
+        .tab {
+            padding: 6px 14px; border-radius: var(--radius-xs); font-size: 12px; font-weight: 400;
+            color: var(--text-2); cursor: pointer; transition: all 0.15s; border: none;
+            background: transparent; font-family: inherit; letter-spacing: 0.3px;
+        }
+        .tab:hover { color: var(--text-1); }
+        .tab.active { color: var(--text-0); border-bottom: 1px solid var(--text-0); border-radius: 0; }
+
+        /* Empty state */
+        .empty-state { text-align: center; padding: 80px 20px; color: var(--text-2); }
+        .empty-state .icon { font-size: 32px; margin-bottom: 16px; opacity: 0.2; }
+        .empty-state .title { font-size: 14px; font-weight: 400; color: var(--text-1); margin-bottom: 8px; }
+        .empty-state .desc { font-size: 13px; }
+
+        /* Stat grid */
+        .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1px; margin-bottom: 32px; background: var(--border); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+        .stat-card {
+            background: var(--bg-0); padding: 20px; text-align: center;
+        }
+        .stat-card .num { font-size: 28px; font-weight: 300; color: var(--text-0); line-height: 1; }
+        .stat-card .label { font-size: 11px; color: var(--text-2); margin-top: 8px; letter-spacing: 0.5px; text-transform: uppercase; }
+
+        /* Table */
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th {
+            text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 400;
+            color: var(--text-2); text-transform: uppercase; letter-spacing: 1px;
+            border-bottom: 1px solid var(--border);
+        }
+        .data-table td { padding: 12px; font-size: 13px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+        .data-table tr:hover td { color: var(--text-0); }
+        .data-table .title-cell { font-weight: 400; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .data-table .actions-cell { text-align: right; white-space: nowrap; }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.3s ease; }
+
+        {% block head %}{% endblock %}
+    </style>
+    <style>
+        /* === Dark tech background === */
+        .bg-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+        .bg-particles { overflow: hidden; }
+        .bg-particle {
+            position: absolute;
+            width: 2px; height: 2px;
+            background: rgba(255,255,255,0.12);
+            border-radius: 50%;
+            animation: bgDrift linear infinite;
+        }
+        @keyframes bgDrift {
+            0% { transform: translateY(100vh) translateX(0); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-10vh) translateX(60px); opacity: 0; }
+        }
+        .bg-grid {
+            background-image:
+                linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .bg-vignette {
+            background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.5) 100%);
+            z-index: 1;
+        }
+        [data-theme="light"] .bg-vignette,
+        [data-theme="cyan"] .bg-vignette { display: none; }
+        .bg-scanline {
+            background: repeating-linear-gradient(
+                0deg, transparent, transparent 2px,
+                rgba(255,255,255,0.006) 2px, rgba(255,255,255,0.006) 4px
+            );
+            z-index: 1;
+        }
+        .bg-scanline::after {
+            content: '';
+            position: absolute;
+            left: 0; right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%);
+            animation: bgScan 8s linear infinite;
+        }
+        @keyframes bgScan { 0% { top: -2px; } 100% { top: 100vh; } }
+
+        /* Decorative black hole on left */
+        .bg-blackhole {
+            position: fixed;
+            left: -60px;
+            bottom: -60px;
+            width: 300px;
+            height: 300px;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.5;
+            animation: bhFloat 12s ease-in-out infinite;
+        }
+        @keyframes bhFloat {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(10px, -15px) scale(1.05); }
+        }
+        .bg-blackhole .bh-glow {
+            position: absolute; inset: -40px; border-radius: 50%;
+            background: radial-gradient(circle, rgba(99,102,241,0.25) 0%, rgba(99,102,241,0.08) 40%, transparent 70%);
+        }
+        .bg-blackhole .bh-ring {
+            position: absolute; inset: 0; border-radius: 50%;
+            border: 1.5px solid transparent;
+            border-top-color: rgba(255,255,255,0.2);
+            border-right-color: rgba(255,255,255,0.08);
+            animation: bgSpin 6s linear infinite;
+        }
+        .bg-blackhole .bh-ring:nth-child(2) { inset: 14px; animation-duration: 9s; animation-direction: reverse; border-top-color: rgba(255,255,255,0.15); }
+        .bg-blackhole .bh-ring:nth-child(3) { inset: 28px; animation-duration: 12s; border-top-color: rgba(255,255,255,0.1); }
+        .bg-blackhole .bh-core {
+            position: absolute;
+            inset: 44px;
+            border-radius: 50%;
+            background: radial-gradient(circle, #000 20%, rgba(30,20,50,0.6) 60%, transparent 100%);
+            box-shadow: 0 0 40px rgba(0,0,0,0.8), inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        @keyframes bgSpin { 100% { transform: rotate(360deg); } }
+
+        .app { position: relative; z-index: 2; }
+    </style>
+</head>
+<body>
+<!-- Dark tech background -->
+<div class="bg-layer bg-grid"></div>
+<div class="bg-layer bg-particles" id="bgParticles"></div>
+<div class="bg-layer bg-vignette"></div>
+<div class="bg-layer bg-scanline"></div>
+<div class="bg-blackhole">
+    <div class="bh-glow"></div>
+    <div class="bh-ring"></div>
+    <div class="bh-ring"></div>
+    <div class="bh-ring"></div>
+    <div class="bh-core"></div>
+</div>
+
+<div class="app">
+    <div class="topnav">
+        <div class="topnav-left">
+            <a href="/" class="logo">
+                <div class="logo-icon"><div class="bh-glow"></div><div class="bh-ring"></div><div class="bh-ring2"></div><div class="bh-core"></div></div>
+                <span class="logo-text">Aether</span>
+            </a>
+            <div class="nav-links">
+                <a href="/chat" {% if request.url.path == '/chat' %}class="active"{% endif %}>对话</a>
+                <a href="/brain" {% if request.url.path == '/brain' %}class="active"{% endif %}>主脑</a>
+                <a href="/knowledge" {% if request.url.path == '/knowledge' %}class="active"{% endif %}>知识库</a>
+                <a href="/info" {% if request.url.path == '/info' %}class="active"{% endif %}>信息研判</a>
+                <a href="/okr" {% if request.url.path == '/okr' %}class="active"{% endif %}>OKR</a>
+                <a href="/health" {% if request.url.path == '/health' %}class="active"{% endif %}>健康</a>
+                <a href="/review" {% if request.url.path == '/review' %}class="active"{% endif %}>复盘</a>
+                <a href="/sessions" {% if request.url.path == '/sessions' %}class="active"{% endif %}>会话历史</a>
+                <a href="/settings" {% if request.url.path == '/settings' %}class="active"{% endif %}>设置</a>
+            </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+            <div class="theme-switcher" style="position:relative;">
+                <button onclick="toggleThemeMenu()" style="background:none; border:none; color:var(--text-2); cursor:pointer; font-size:16px; padding:4px 8px; border-radius:var(--radius-xs);" title="切换主题">&#x1f3a8;</button>
+                <div id="theme-menu" style="display:none; position:absolute; top:100%; right:0; margin-top:4px; background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:4px; min-width:120px; z-index:999;">
+                    <button onclick="setTheme('deep')" class="theme-opt" data-value="deep">&#x1f30a; 深空靛蓝</button>
+                    <button onclick="setTheme('light')" class="theme-opt" data-value="light">&#x2600; 极简白</button>
+                    <button onclick="setTheme('neon')" class="theme-opt" data-value="neon">&#x1f7e2; 赛博霓虹</button>
+                    <button onclick="setTheme('warm')" class="theme-opt" data-value="warm">&#x1f525; 暖色暮光</button>
+                    <button onclick="setTheme('dopamine')" class="theme-opt" data-value="dopamine">&#x1f49c; 多巴胺</button>
+                    <button onclick="setTheme('cyan')" class="theme-opt" data-value="cyan">&#x1f7e2; 青氧</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% block body %}{% endblock %}
+</div>
+<style>
+    .theme-opt {
+        display: block; width: 100%; padding: 6px 10px; background: none; border: none;
+        color: var(--text-1); cursor: pointer; font-size: 12px; text-align: left;
+        border-radius: var(--radius-xs); font-family: inherit; white-space: nowrap;
+    }
+    .theme-opt:hover { background: var(--bg-3); color: var(--text-0); }
+</style>
+<script>
+function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('aether-theme', theme);
+    document.getElementById('theme-menu').style.display = 'none';
+    // 高亮当前选中
+    document.querySelectorAll('.theme-opt').forEach(b => {
+        b.style.background = b.dataset.value === theme ? 'var(--accent-glow)' : '';
+        b.style.color = b.dataset.value === theme ? 'var(--accent-light)' : '';
+    });
+}
+function toggleThemeMenu() {
+    const menu = document.getElementById('theme-menu');
+    menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+}
+// 初始化主题
+const saved = localStorage.getItem('aether-theme') || 'deep';
+setTheme(saved);
+// 点击外部关闭菜单
+document.addEventListener('click', e => {
+    if (!e.target.closest('.theme-switcher')) {
+        document.getElementById('theme-menu').style.display = 'none';
+    }
+});
+// Background particles
+(function() {
+    const c = document.getElementById('bgParticles');
+    if (!c) return;
+    for (let i = 0; i < 40; i++) {
+        const p = document.createElement('div');
+        p.className = 'bg-particle';
+        const x = Math.random() * 100;
+        const dur = 20 + Math.random() * 30;
+        const delay = Math.random() * dur;
+        const size = 1 + Math.random() * 1.5;
+        p.style.cssText = `left:${x}%;animation-duration:${dur}s;animation-delay:-${delay}s;width:${size}px;height:${size}px;opacity:${0.08 + Math.random() * 0.12}`;
+        c.appendChild(p);
+    }
+})();
+</script>
+</body>
+</html>

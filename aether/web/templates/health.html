@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}健康 — Aether{% endblock %}
+{% block body %}
+<div class="page">
+    <div class="page-header">
+        <h2>健康</h2>
+        <button class="btn btn-primary" onclick="showLogModal()">记录数据</button>
+    </div>
+
+    <!-- 记录弹窗 -->
+    <div id="log-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:100; align-items:center; justify-content:center;">
+        <div style="background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius); padding:24px; width:440px; max-width:90vw;">
+            <h3 style="margin-bottom:16px; font-size:16px;">记录健康数据</h3>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;">
+                <button class="metric-btn" onclick="selectMetric('sleep')" data-metric="sleep">🌙 睡眠</button>
+                <button class="metric-btn" onclick="selectMetric('exercise')" data-metric="exercise">🏃 运动</button>
+                <button class="metric-btn" onclick="selectMetric('mood')" data-metric="mood">😊 心情</button>
+                <button class="metric-btn" onclick="selectMetric('weight')" data-metric="weight">⚖️ 体重</button>
+                <button class="metric-btn" onclick="selectMetric('water')" data-metric="water">💧 饮水</button>
+                <button class="metric-btn" onclick="selectMetric('heart_rate')" data-metric="heart_rate">❤️ 心率</button>
+            </div>
+            <input type="hidden" id="log-metric">
+            <div id="metric-hint" style="font-size:12px; color:var(--text-2); margin-bottom:8px;"></div>
+            <input type="number" id="log-value" placeholder="数值" step="0.1" style="width:100%; margin-bottom:12px;">
+            <input type="text" id="log-note" placeholder="备注（可选）" style="width:100%; margin-bottom:12px;">
+            <input type="date" id="log-date" style="width:100%; margin-bottom:16px;">
+            <div style="display:flex; gap:8px; justify-content:flex-end;">
+                <button class="btn" onclick="closeLogModal()">取消</button>
+                <button class="btn btn-primary" onclick="submitLog()">记录</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 快捷记录 -->
+    <div style="display:flex; gap:8px; margin-bottom:32px; flex-wrap:wrap;">
+        <button class="btn" onclick="quickLog('sleep', 7.5)">睡眠 7.5h</button>
+        <button class="btn" onclick="quickLog('sleep', 8)">睡眠 8h</button>
+        <button class="btn" onclick="quickLog('exercise', 30)">运动 30min</button>
+        <button class="btn" onclick="quickLog('exercise', 60)">运动 60min</button>
+        <button class="btn" onclick="quickLog('mood', 4)">心情 4/5</button>
+        <button class="btn" onclick="quickLog('water', 2000)">饮水 2000ml</button>
+    </div>
+
+    <!-- 今日数据 -->
+    {% if today_records %}
+    <div style="margin-bottom:32px;">
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">今日记录</h3>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            {% for r in today_records %}
+            {% set info = metric_types.get(r.metric, {}) %}
+            <div style="display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--bg-2); border-radius:var(--radius-sm); border:1px solid var(--border);">
+                <span>{{ info.get('icon', '📊') }}</span>
+                <span style="font-size:13px;">{{ info.get('label', r.metric) }}: <strong>{{ r.value }}{{ info.get('unit', '') }}</strong></span>
+                {% if r.note %}<span style="font-size:11px; color:var(--text-2);">[{{ r.note }}]</span>{% endif %}
+                <button onclick="deleteRecord({{ r.id }})" style="background:none; border:none; color:var(--text-2); cursor:pointer; font-size:11px; padding:2px;">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 7 天摘要 -->
+    {% if summary %}
+    <div style="margin-bottom:32px;">
+        <h3 style="font-size:12px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:16px;">近 7 天</h3>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:1px; background:var(--border); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden;">
+            {% for metric, data in summary.items() %}
+            <div style="background:var(--bg-0); padding:20px;">
+                <div style="font-size:11px; color:var(--text-2); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px;">{{ data.label }}</div>
+                <div style="font-size:28px; font-weight:300;">{{ data.avg }}<span style="font-size:13px; color:var(--text-2); margin-left:4px;">{{ data.unit }}</span></div>
+                <div style="font-size:11px; color:var(--text-2); margin-top:8px;">
+                    {% if data.good_range %}
+                        {% if data.good_range[0] <= data.avg <= data.good_range[1] %}
+                        <span style="color:var(--success);">正常</span>
+                        {% elif data.avg < data.good_range[0] %}
+                        <span style="color:#eab308;">偏低</span>
+                        {% else %}
+                        <span style="color:#eab308;">偏高</span>
+                        {% endif %}
+                    {% endif %}
+                    · {{ data.count }} 条
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- 趋势图（简易 ASCII） -->
+    <div style="margin-bottom:24px;">
+        <h3 style="font-size:14px; color:var(--text-1); margin-bottom:12px;">趋势</h3>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button class="btn btn-ghost trend-tab active" onclick="loadTrend('sleep', this)">🌙 睡眠</button>
+            <button class="btn btn-ghost trend-tab" onclick="loadTrend('exercise', this)">🏃 运动</button>
+            <button class="btn btn-ghost trend-tab" onclick="loadTrend('mood', this)">😊 心情</button>
+            <button class="btn btn-ghost trend-tab" onclick="loadTrend('weight', this)">⚖️ 体重</button>
+            <button class="btn btn-ghost trend-tab" onclick="loadTrend('water', this)">💧 饮水</button>
+        </div>
+        <div id="trend-chart" style="background:var(--bg-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:16px; min-height:120px; font-family:monospace; font-size:12px; line-height:1.8; color:var(--text-1);">
+            <span style="color:var(--text-2);">点击上方指标查看趋势...</span>
+        </div>
+    </div>
+
+    <!-- 最近记录 -->
+    {% if recent %}
+    <div>
+        <h3 style="font-size:14px; color:var(--text-1); margin-bottom:12px;">最近记录</h3>
+        <div style="display:flex; flex-direction:column; gap:4px;">
+            {% for r in recent %}
+            {% set info = metric_types.get(r.metric, {}) %}
+            <div style="display:flex; align-items:center; gap:12px; padding:8px 12px; background:var(--bg-2); border-radius:var(--radius-sm); font-size:13px;">
+                <span style="color:var(--text-2); min-width:80px;">{{ r.record_date }}</span>
+                <span>{{ info.get('icon', '📊') }}</span>
+                <span style="flex:1;">{{ info.get('label', r.metric) }}: <strong>{{ r.value }}{{ info.get('unit', '') }}</strong></span>
+                {% if r.note %}<span style="color:var(--text-2); font-size:12px;">{{ r.note }}</span>{% endif %}
+                <button onclick="deleteRecord({{ r.id }})" style="background:none; border:none; color:var(--text-2); cursor:pointer; font-size:11px;">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+    .metric-btn {
+        padding:8px 14px; border:1px solid var(--border); border-radius:var(--radius-xs);
+        background:var(--bg-3); color:var(--text-1); cursor:pointer; font-size:13px;
+        transition:all 0.15s;
+    }
+    .metric-btn:hover { border-color:var(--accent); color:var(--accent-light); }
+    .metric-btn.selected { border-color:var(--accent); background:var(--accent-glow); color:var(--accent-light); }
+    .trend-tab { font-size:12px !important; padding:5px 10px !important; }
+    .trend-tab.active { background:var(--accent-glow) !important; color:var(--accent-light) !important; border-color:transparent !important; }
+</style>
+
+<script>
+const METRIC_HINTS = {
+    sleep: '单位：小时，如 7.5 表示 7 小时 30 分',
+    exercise: '单位：分钟，如 30 表示运动 30 分钟',
+    mood: '1-5 分：1 很差，2 较差，3 一般，4 较好，5 很好',
+    weight: '单位：kg，如 70.5',
+    water: '单位：ml，如 2000 表示 2 升',
+    heart_rate: '单位：bpm（次/分钟），如 72',
+};
+
+function showLogModal() {
+    document.getElementById('log-modal').style.display = 'flex';
+    document.getElementById('log-date').value = new Date().toISOString().split('T')[0];
+}
+
+function closeLogModal() {
+    document.getElementById('log-modal').style.display = 'none';
+    document.querySelectorAll('.metric-btn').forEach(b => b.classList.remove('selected'));
+    document.getElementById('log-metric').value = '';
+    document.getElementById('log-value').value = '';
+    document.getElementById('log-note').value = '';
+    document.getElementById('metric-hint').textContent = '';
+}
+
+function selectMetric(metric) {
+    document.querySelectorAll('.metric-btn').forEach(b => b.classList.remove('selected'));
+    document.querySelector(`[data-metric="${metric}"]`).classList.add('selected');
+    document.getElementById('log-metric').value = metric;
+    document.getElementById('metric-hint').textContent = METRIC_HINTS[metric] || '';
+    document.getElementById('log-value').focus();
+}
+
+async function submitLog() {
+    const metric = document.getElementById('log-metric').value;
+    const value = parseFloat(document.getElementById('log-value').value);
+    const note = document.getElementById('log-note').value;
+    const date = document.getElementById('log-date').value;
+    if (!metric || isNaN(value)) return;
+    await fetch('/api/health/log', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({metric, value, note, date: date || undefined})
+    });
+    closeLogModal();
+    location.reload();
+}
+
+async function quickLog(metric, value) {
+    await fetch('/api/health/log', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({metric, value})
+    });
+    location.reload();
+}
+
+async function deleteRecord(id) {
+    if (!confirm('确定删除此记录？')) return;
+    await fetch(`/api/health/delete/${id}`, {method: 'POST'});
+    location.reload();
+}
+
+async function loadTrend(metric, btn) {
+    document.querySelectorAll('.trend-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const res = await fetch(`/api/health/trend?metric=${metric}&days=14`);
+    const data = await res.json();
+    const chart = document.getElementById('trend-chart');
+    if (!data.trend || data.trend.length === 0) {
+        chart.innerHTML = '<span style="color:var(--text-2);">暂无数据</span>';
+        return;
+    }
+    const maxVal = Math.max(...data.trend.map(t => t.avg));
+    const barWidth = 20;
+    let html = '';
+    for (const t of data.trend) {
+        const barLen = maxVal > 0 ? Math.round(barWidth * t.avg / maxVal) : 0;
+        const bar = '█'.repeat(barLen) + '░'.repeat(barWidth - barLen);
+        html += `${t.date}  ${bar} ${t.avg}\n`;
+    }
+    chart.innerHTML = `<pre style="margin:0; white-space:pre; color:var(--text-1);">${html}</pre>`;
+}
+
+// ESC 关闭
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLogModal(); });
+document.getElementById('log-modal').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeLogModal();
+});
+</script>
+{% endblock %}
